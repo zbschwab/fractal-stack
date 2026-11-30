@@ -95,4 +95,12 @@ int main(int argc, char** argv) {
                 transforms[id-1].variation = v;
         }
     }
+    // test config file read-in
+    for (int i = 0; i <= n; i++) {
+        printf("Transform %i: weight = %d, color = %d,\n    x1=%d, x2=%d, x3=%d, y1=%d, y2=%d, y3=%d\n",
+            i, transforms[i].weight, transforms[i].color, transforms[i].coefs[0], transforms[i].coefs[1],
+            transforms[i].coefs[2], transforms[i].coefs[3], transforms[i].coefs[4], transforms[i].coefs[5]);
+    }
+    
+    exit(0);
 }
