@@ -6,6 +6,8 @@
 #include <math.h>
 #include <unistd.h>
 
+#include "compute.h"
+
 // input restrictions
 #define MAX_T 8
 
@@ -72,7 +74,8 @@ __device__ point_t apply_transform(const transform_t* t, point_t p) {
 }
 
 
-int main(int argc, char** argv) {
+// entrypoint into compute.cu
+int compute_fractal(char** argv) {
     // check argc count
 
     // credit: sudoku lab starter code (written by Charlie Curtsinger) for input file reading
@@ -86,16 +89,20 @@ int main(int argc, char** argv) {
 
     // jump to user table input in config file and read in params
     char line[128];
-    char* p;
     int n = 0;
     transform_t transforms[MAX_T] = {0};
 
     // skip table header and separator line
     fgets(line, sizeof(line), fp);
-    fgets(line, sizeof(line), fp);
+    // printf("%s\n", line);
+    // fgets(line, sizeof(line), fp);
+    // printf("%s\n", line);
 
     // read in table of params
     while (fgets(line, sizeof(line), fp)) {
+        // if (line[0] == '\n') continue;
+        printf("%s\n", line);
+
         // tokenize row info
         char *tok = strtok(line, "|");
         if (line[0] != '|' || !tok) break;  // table ended
@@ -129,8 +136,8 @@ int main(int argc, char** argv) {
     }
     // test config file read-in
     for (int i = 0; i <= n; i++) {
-        printf("Transform %i: weight = %d, color = %d,\n    x1=%d, x2=%d, x3=%d, y1=%d, y2=%d, y3=%d\n",
-            i, transforms[i].weight, transforms[i].color, transforms[i].coefs[0], transforms[i].coefs[1],
+        printf("Transform %i: weight = %d, color = %d,\n    x1=%d, x2=%d, x3=%d,\n    y1=%d, y2=%d, y3=%d\n",
+            (i+1), transforms[i].weight, transforms[i].color, transforms[i].coefs[0], transforms[i].coefs[1],
             transforms[i].coefs[2], transforms[i].coefs[3], transforms[i].coefs[4], transforms[i].coefs[5]);
     }
     
