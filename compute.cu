@@ -3,13 +3,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 #include <unistd.h>
 
 // input restrictions
 #define MAX_T 8
-
-// set of functions
-#define V_0(coord) (coord)
 
 enum {
     V_LIN,
@@ -18,11 +16,11 @@ enum {
     V_SWL,
 };
 
-typedef struct coord {
+typedef struct point {
     float x;
     float y;
     float c;
-} coord_t;
+} point_t;
 
 typedef struct transform {
     int variation;  // 1=linear, 2=sinusoidal, 3=spherical, 4=swirl
@@ -32,12 +30,46 @@ typedef struct transform {
 } transform_t;
 
 
-// void read_config() {
-//     // read in .config file, update function params
+__device__ point_t apply_transform(const transform_t* t, point_t p) {
+    // apply affine map (x, y) --> (u, v)
+    float u = t->coefs[0] * p.x + t->coefs[1] * p.y + t->coefs[2];   // x1*x + x2*y + x3
+    float v = t->coefs[3] * p.x + t->coefs[4] * p.y + t->coefs[55];  // y1*x + y2*y + y3
 
-// }
-
-// render_fractal()
+    // apply variation map
+    point_t q;
+    switch(t->variation) {
+        case V_LIN:
+            q.x = u;
+            q.y = v;
+            break;
+        case V_SIN:
+            q.x = sinf(u);
+            q.y = sinf(v);
+            break;
+        case V_SPH: {
+            float r2 = u*u + v*v + 1e-9f;  // +epsilon to protect against dividing by 0
+            q.x = u / r2;
+            q.y = v / r2;
+            break;
+        }
+        case V_SWL: {
+            float r2 = u*u + v*v;
+            float sr, cr;
+            sincosf(r2, &sr, &cr);
+            q.x = u * sr - v * cr;
+            q.y = u * cr + v * sr;
+            break;
+        }
+        default:
+            q.x = u;
+            q.y = v;
+            break;
+    }
+    // apply color
+    p.c = 0.5f * (p.c + t->color);
+    
+    return q;
+}
 
 
 int main(int argc, char** argv) {
