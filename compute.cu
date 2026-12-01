@@ -74,6 +74,20 @@ __device__ point_t apply_transform(const transform_t* t, point_t p) {
 }
 
 
+__global__ void render_orbit() {
+    // evolve the orbit of a single point, 1 thread
+    // the kernel
+}
+
+
+void render_fractal() {
+    // render a 10x10 tiled fractal, 1 tile per block
+}
+
+
+// read_config() ?
+
+
 // entrypoint into compute.cu
 int compute_fractal(char** argv) {
     // check argc count
