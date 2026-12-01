@@ -11,6 +11,23 @@
 // input restrictions
 #define MAX_T 8
 
+#define BLOCK_COUNT 256      // # of blocks, B
+#define THRDS_PER_BLOCK 256  // # of threads per block, M
+#define ORBIT_COUNT 256*256  // note: independent of phase space size
+#define ITER_COUNT 6400      // # of steps each point takes
+
+/**
+ * notes:
+ * - threads/block in multiples of 32 b/c threads execute in batches of 32
+ * - (hardware limit) max threads/block = 1024
+ * - in MathLAN GPU (T1000) max of 896 threads execute an instr. per clock cycle (14 SMs x 62 cores)
+ * 
+ * - histogram is 2048x2048 px, image is downsampled to 1024x1024 px
+ * - we pick iteration count based on desired avg. hits per bin + 20 iters to burn at start so orbits start closer to their attractors
+ * - est. iter_count = h*W*H/orbit_count = (100 * 2048 * 2048)/256^2
+ * - note: w/ h=100, noise lvl = 1/sqrt(100) = 0.1 (via Poisson distribution)
+ */
+
 enum {
     V_LIN,
     V_SIN,
@@ -77,11 +94,17 @@ __device__ point_t apply_transform(const transform_t* t, point_t p) {
 __global__ void render_orbit() {
     // evolve the orbit of a single point, 1 thread
     // the kernel
+
+    // global thread index
+    int thread_id = blockIdx.x * blockDim.x + threadIdx.x;
+    p = apply_transform(p);
 }
 
 
 void render_fractal() {
-    // render a 10x10 tiled fractal, 1 tile per block
+    // phase space plane is 1000x1000 bins (each bin is a pixel)
+    // # of total starting points = BLOCK_COUNT * THRDS_PER_BLOCK
+    render_orbit<<<BLOCK_COUNT, THRDS_PER_BLOCK>>>();
 }
 
 
