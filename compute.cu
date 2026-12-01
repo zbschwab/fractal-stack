@@ -92,16 +92,12 @@ int compute_fractal(char** argv) {
     int n = 0;
     transform_t transforms[MAX_T] = {0};
 
-    // skip table header and separator line
+    // advance to header row, then skip separator line
+    while (fgets(line, sizeof(line), fp) && (line[0] != '|')) {}
     fgets(line, sizeof(line), fp);
-    // printf("%s\n", line);
-    // fgets(line, sizeof(line), fp);
-    // printf("%s\n", line);
 
     // read in table of params
     while (fgets(line, sizeof(line), fp)) {
-        // if (line[0] == '\n') continue;
-        printf("%s\n", line);
 
         // tokenize row info
         char *tok = strtok(line, "|");
@@ -135,10 +131,14 @@ int compute_fractal(char** argv) {
         }
     }
     // test config file read-in
-    for (int i = 0; i <= n; i++) {
-        printf("Transform %i: weight = %d, color = %d,\n    x1=%d, x2=%d, x3=%d,\n    y1=%d, y2=%d, y3=%d\n",
+    for (int i = 0; i < n; i++) {
+        printf("Transform %i: weight = %f, color = %f,\n    x1=%f, x2=%f, x3=%f,\n    y1=%f, y2=%f, y3=%f\n",
             (i+1), transforms[i].weight, transforms[i].color, transforms[i].coefs[0], transforms[i].coefs[1],
             transforms[i].coefs[2], transforms[i].coefs[3], transforms[i].coefs[4], transforms[i].coefs[5]);
+    }
+
+    for (int i = 0; i < n; i++) {
+        printf("Transform %i variation: %i\n", (i+1), transforms[i].variation);
     }
     
     exit(0);
