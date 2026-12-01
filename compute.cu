@@ -17,8 +17,8 @@
 #define ORBIT_COUNT 256*256    // note: independent of phase space size
 #define ITER_COUNT 6400        // # of steps each point takes
 
-#define HIST_LEN = 2048                // histogram side length
-#define HIST_BINS = HIST_LEN*HIST_LEN  // # of bins in each histogram
+#define HIST_LEN 2048                // histogram side length
+#define HIST_BINS HIST_LEN*HIST_LEN  // # of bins in each histogram
 
 /**
  * notes:
@@ -101,7 +101,7 @@ __global__ void render_orbit(const transform_t *d_transforms, const int t_count,
 
     // global thread index
     int thread_id = blockIdx.x * blockDim.x + threadIdx.x;
-    p = apply_transform(p);
+    // p = apply_transform(p);
 }
 
 
@@ -224,10 +224,15 @@ int compute_fractal(char** argv) {
     printf("%d", seed);  // TEMP
 
     // initialize hit count (N) and color sum (S) grids
-    uint32_t* hit_count;
-    float* color_sum;
+    uint32_t *hit_count = (uint32_t*)malloc(HIST_BINS * sizeof(uint32_t));
+    float *color_sum = (float*)malloc(HIST_BINS * sizeof(float));
 
     render_fractal(d_transforms, n, seed, hit_count, color_sum);
+
+    // write to .dmap
+
+    free(hit_count);
+    free(color_sum);
     
     exit(0);
 }
