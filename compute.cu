@@ -1,9 +1,10 @@
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <math.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "compute.h"
@@ -11,10 +12,13 @@
 // input restrictions
 #define MAX_T 8
 
-#define BLOCK_COUNT 256      // # of blocks, B
-#define THRDS_PER_BLOCK 256  // # of threads per block, M
-#define ORBIT_COUNT 256*256  // note: independent of phase space size
-#define ITER_COUNT 6400      // # of steps each point takes
+#define BLOCK_COUNT 256        // # of blocks, B
+#define THREADS_PER_BLOCK 256  // # of threads per block, M
+#define ORBIT_COUNT 256*256    // note: independent of phase space size
+#define ITER_COUNT 6400        // # of steps each point takes
+
+#define HIST_LEN = 2048                // histogram side length
+#define HIST_BINS = HIST_LEN*HIST_LEN  // # of bins in each histogram
 
 /**
  * notes:
@@ -91,7 +95,7 @@ __device__ point_t apply_transform(const transform_t* t, point_t p) {
 }
 
 
-__global__ void render_orbit() {
+__global__ void render_orbit(const transform_t *d_transforms, const int t_count, uint32_t seed, uint32_t *hit_count, float *color_sum) {
     // evolve the orbit of a single point, 1 thread
     // the kernel
 
@@ -101,10 +105,42 @@ __global__ void render_orbit() {
 }
 
 
-void render_fractal() {
-    // phase space plane is 1000x1000 bins (each bin is a pixel)
-    // # of total starting points = BLOCK_COUNT * THRDS_PER_BLOCK
-    render_orbit<<<BLOCK_COUNT, THRDS_PER_BLOCK>>>();
+void render_fractal(const transform_t *d_transforms, const int t_count, uint32_t seed, uint32_t *hit_count, float *color_sum) {
+
+    // initialize hit count (N) and color sum (S) device (gpu) grids
+    uint32_t* d_hit_count;
+    float* d_color_sum;
+
+    // allocate space for grids on gpu
+    if (cudaMalloc(&d_hit_count, HIST_BINS * sizeof(uint32_t)) != cudaSuccess ||
+        cudaMalloc(&d_color_sum, HIST_BINS * sizeof(float))    != cudaSuccess) {
+        fprintf(stderr, "cudaMalloc failed\n");
+        exit(1);
+    }
+
+    // zero grids on gpu
+    cudaMemset(d_hit_count, 0, HIST_BINS * sizeof(uint32_t));
+    cudaMemset(d_color_sum, 0, HIST_BINS * sizeof(float));
+
+    dim3 block(THREADS_PER_BLOCK);
+    dim3 grid(BLOCK_COUNT);
+    render_orbit<<<grid, block>>>(d_transforms, t_count, seed, d_hit_count, d_color_sum);
+
+    if (cudaGetLastError() != cudaSuccess ||        // launch errors (eg. too many threads)
+        cudaDeviceSynchronize() != cudaSuccess) {   // runtime errors
+        fprintf(stderr, "kernel failed\n");
+        exit(1);
+    }
+
+    // copy grids back to host (cpu)
+    if (cudaMemcpy(hit_count, d_hit_count, sizeof(uint32_t) * HIST_BINS, cudaMemcpyDeviceToHost) != cudaSuccess
+        || cudaMemcpy(color_sum, d_color_sum, sizeof(float) * HIST_BINS, cudaMemcpyDeviceToHost) != cudaSuccess) {
+        fprintf(stderr, "Failed to copy histogram grids from the GPU\n");
+        exit(1);
+    }
+
+    cudaFree(d_hit_count);
+    cudaFree(d_color_sum);
 }
 
 
@@ -177,6 +213,21 @@ int compute_fractal(char** argv) {
     for (int i = 0; i < n; i++) {
         printf("Transform %i variation: %i\n", (i+1), transforms[i].variation);
     }
+
+    // copy transforms onto gpu
+    transform_t *d_transforms;
+    cudaMalloc(&d_transforms, n * sizeof(transform_t));
+    cudaMemcpy(d_transforms, transforms, n * sizeof(transform_t), cudaMemcpyHostToDevice);
+
+    // generate seed
+    uint32_t seed = (uint32_t)time(NULL);
+    printf("%d", seed);  // TEMP
+
+    // initialize hit count (N) and color sum (S) grids
+    uint32_t* hit_count;
+    float* color_sum;
+
+    render_fractal(d_transforms, n, seed, hit_count, color_sum);
     
     exit(0);
 }
