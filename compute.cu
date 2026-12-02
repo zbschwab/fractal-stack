@@ -14,11 +14,21 @@
 
 #define BLOCK_COUNT 256        // # of blocks, B
 #define THREADS_PER_BLOCK 256  // # of threads per block, M
-#define ORBIT_COUNT 256*256    // note: independent of phase space size
-#define ITER_COUNT 6400        // # of steps each point takes
+#define ORBIT_COUNT (BLOCK_COUNT * THREADS_PER_BLOCK)   // note: independent of phase space size
+#define ITER_MAX 6400          // # of steps each point takes
+#define WARMUP_ITERS 20        // discard first n steps to give points time to settle near attractors
 
 #define HIST_LEN 2048                // histogram side length
-#define HIST_BINS HIST_LEN*HIST_LEN  // # of bins in each histogram
+#define HIST_BINS (HIST_LEN * HIST_LEN)  // # of bins in each histogram
+
+// viewing window dimensions (which part of the phase plane is covered by the histogram)
+#define X_MIN (-2.0f)
+#define X_MAX (2.0f)
+#define Y_MIN (-2.0f)
+#define Y_MAX (2.0f)
+
+#define X_SCALE (HIST_LEN / (X_MAX - X_MIN))
+#define Y_SCALE (HIST_LEN / (Y_MAX - Y_MIN))
 
 /**
  * notes:
@@ -28,7 +38,7 @@
  * 
  * - histogram is 2048x2048 px, image is downsampled to 1024x1024 px
  * - we pick iteration count based on desired avg. hits per bin + 20 iters to burn at start so orbits start closer to their attractors
- * - est. iter_count = h*W*H/orbit_count = (100 * 2048 * 2048)/256^2
+ * - est. iter_max = h*W*H/orbit_count = (100 * 2048 * 2048)/256^2
  * - note: w/ h=100, noise lvl = 1/sqrt(100) = 0.1 (via Poisson distribution)
  */
 
@@ -94,14 +104,66 @@ __device__ point_t apply_transform(const transform_t* t, point_t p) {
     return q;
 }
 
-
+// credit for xorshift PRNG algorithm: https://www.alanzucconi.com/2026/08/15/xorshift-generators/#3-marsaglias-xorshift
+// credit for idea to use marsaglia's xorshift in this content (but incorrect implementation): https://github.com/tripplyons/cuda-fractal-renderer/blob/main/src/cuda_fractal_renderer/kernel.cu
 __global__ void render_orbit(const transform_t *d_transforms, const int t_count, uint32_t seed, uint32_t *hit_count, float *color_sum) {
     // evolve the orbit of a single point, 1 thread
     // the kernel
 
     // global thread index
     int thread_id = blockIdx.x * blockDim.x + threadIdx.x;
-    // p = apply_transform(p);
+
+    // get weights for each transform
+    float weights;
+    float total_weight = 0;
+    for (int i = 0; i < t_count; i++) {
+        weights[i] = d_transforms[i].weight;
+        total_weight += weights[i];
+    }
+    
+    // marsaglia's xorshift algorithm to randomly select a transformation
+    uint32_t xorshift_state = (seed + blockIdx.x) * (uint32_t)1024 + threadIdx.x;
+    if (xorshift_state == 0) xorshift_state = 1;
+
+    // initialize point at center of grid
+    point_t p = {0.0f, 0.0f, 0.5f};
+    
+    // evolve orbit for set # of steps
+    for (int i = 0; i < ITER_MAX+WARMUP_ITERS; i++) {
+        // generate new PRNG w/ xorshift
+        xorshift_state ^= xorshift_state << 13;
+        xorshift_state ^= xorshift_state >> 17;
+        xorshift_state ^= xorshift_state << 5;
+
+        // randomly select a (weighted) transformation
+        // uint32_t has 32 bits of precision, float only holds 24, so preserve value by 
+        // dropping least-signficant 8 bits and normalizing to [0,1)
+        float rand = (xorshift_state >> 8) * (1.0f / 16777216.0f);
+        rand = rand * total_weight;  // norm to weight sum
+
+        // randomly select a transformation
+        float remaining = total_weight;
+        for (int i = 0; i < t_count; i++) {
+            remaining -= weights[i];
+            if (rand >= remaining) { break; }  // select transform
+        }
+
+        // evolve coordinates on phase plane
+        p = apply_transform(d_transforms[i], p);
+
+        // discard first few steps of orbit
+        if (i < WARMUP_ITERS) continue;
+
+        // convert point on continuous plane to discrete histogram bin
+        int col = (int)floorf((p.x - X_MIN) * X_SCALE);
+        int row = (int)floorf((p.y - Y_MIN) * Y_SCALE);
+
+        // atomically update histogram grids if point is in bounds
+        if ((0 <= col && col <= HIST_LEN) && (0 <= row && row <= HIST_LEN)) {
+            atomicAdd(&hit_count[row * HIST_LEN + col], 1);
+            atomicAdd(&color_sum[row * HIST_LEN + col], p.c);
+        }
+    }
 }
 
 
@@ -147,6 +209,7 @@ void render_fractal(const transform_t *d_transforms, const int t_count, uint32_t
 // read_config() ?
 
 
+// called like ./compute configs/config1.txt 
 // entrypoint into compute.cu
 int compute_fractal(char** argv) {
     // check argc count
