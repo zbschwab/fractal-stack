@@ -62,6 +62,9 @@ typedef struct transform {
     float coefs[6];  // x1, x2, x3, y1, y2, y3
 } transform_t;
 
+transform_t transforms[MAX_T] = {0};
+int t_count = 0;
+
 
 __device__ point_t apply_transform(const transform_t* t, point_t p) {
     // apply affine map (x, y) --> (u, v)
@@ -167,7 +170,7 @@ __global__ void render_orbit(const transform_t *d_transforms, const int t_count,
 }
 
 
-void render_fractal(const transform_t *d_transforms, const int t_count, uint32_t seed, uint32_t *hit_count, float *color_sum) {
+void render_fractal(const transform_t *d_transforms, uint32_t seed, uint32_t *hit_count, float *color_sum) {
 
     // initialize hit count (N) and color sum (S) device (gpu) grids
     uint32_t* d_hit_count;
@@ -206,27 +209,20 @@ void render_fractal(const transform_t *d_transforms, const int t_count, uint32_t
 }
 
 
-// read_config() ?
-
-
-// called like ./compute configs/config1.txt 
-// entrypoint into compute.cu
-int compute_fractal(char** argv) {
-    // check argc count
-
+// updates global transforms arr + # of transforms (global int)
+int read_config(char* filename) {
     // credit: sudoku lab starter code (written by Charlie Curtsinger) for input file reading
     // try to open .config input file
-    FILE* fp = fopen(argv[1], "r");
+    FILE* fp = fopen(filename, "r");
     if (fp == NULL) {
-        fprintf(stderr, "Failed to open config file %s.\n", argv[1]);
+        fprintf(stderr, "Failed to open config file %s.\n", filename);
         perror(NULL);
-        exit(2);
+        return 1;
     }
 
     // jump to user table input in config file and read in params
     char line[128];
     int n = 0;
-    transform_t transforms[MAX_T] = {0};
 
     // advance to header row, then skip separator line
     while (fgets(line, sizeof(line), fp) && (line[0] != '|')) {}
@@ -234,7 +230,6 @@ int compute_fractal(char** argv) {
 
     // read in table of params
     while (fgets(line, sizeof(line), fp)) {
-
         // tokenize row info
         char *tok = strtok(line, "|");
         if (line[0] != '|' || !tok) break;  // table ended
@@ -250,6 +245,9 @@ int compute_fractal(char** argv) {
         memcpy(transforms[n].coefs, &cells[2], 6*sizeof(float));
         n++;
     }
+
+    // update global number of transforms
+    t_count = n;
 
     // read in the variation associated with each transform
     int id;
@@ -277,10 +275,25 @@ int compute_fractal(char** argv) {
         printf("Transform %i variation: %i\n", (i+1), transforms[i].variation);
     }
 
+    return 0;
+}
+
+
+// called like ./compute configs/config1.txt 
+// entrypoint into compute.cu
+int compute_fractal(char** argv) {
+    // check argc count; TODO
+
+    if (read_config(argv[1]) != 0) {
+        fprintf(stderr, "Failed to parse config file %s.\n", argv[1]);
+        perror(NULL);
+        exit(2);
+    }
+
     // copy transforms onto gpu
     transform_t *d_transforms;
-    cudaMalloc(&d_transforms, n * sizeof(transform_t));
-    cudaMemcpy(d_transforms, transforms, n * sizeof(transform_t), cudaMemcpyHostToDevice);
+    cudaMalloc(&d_transforms, t_count * sizeof(transform_t));
+    cudaMemcpy(d_transforms, transforms, t_count * sizeof(transform_t), cudaMemcpyHostToDevice);
 
     // generate seed
     uint32_t seed = (uint32_t)time(NULL);
@@ -290,7 +303,7 @@ int compute_fractal(char** argv) {
     uint32_t *hit_count = (uint32_t*)malloc(HIST_BINS * sizeof(uint32_t));
     float *color_sum = (float*)malloc(HIST_BINS * sizeof(float));
 
-    render_fractal(d_transforms, n, seed, hit_count, color_sum);
+    render_fractal(d_transforms, seed, hit_count, color_sum);
 
     // write to .dmap
 
