@@ -307,6 +307,7 @@ int compute_fractal(char** argv) {
     render_fractal(d_transforms, seed, hit_count, color_sum);
 
     // write to .dmap
+    dmap_write("dmaps", HIST_LEN, HIST_LEN, hit_count, color_sum);
 
     free(hit_count);
     free(color_sum);
