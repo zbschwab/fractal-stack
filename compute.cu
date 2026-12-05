@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include "compute.h"
+#include "util.h"
 
 // input restrictions
 #define MAX_T 8
