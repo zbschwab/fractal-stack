@@ -3,8 +3,8 @@
 
 #define DMAP_VERSION 1
 
-// saves one layer (the N and S grids) to a .dmap file
-int dmap_write(const char* path, uint32_t width, uint32_t height, const uint32_t* N, const uint32_t* S) {
+// saves one layer (the hit_count and color_sum grids) to a .dmap file
+int dmap_write(const char* path, uint32_t width, uint32_t height, const uint32_t* hit_count, const float* color_sum) {
     if (width == 0 || height == 0) {
         fprintf(stderr, "%s: bad dimensions\n", path);
         return -1;
@@ -24,7 +24,7 @@ int dmap_write(const char* path, uint32_t width, uint32_t height, const uint32_t
     header[1] = width;
     header[2] = height;
 
-    // magic, header, n, s
+    // magic, header, hit_count, color_sum
     int failed = 0;
     if (fwrite("DMAP", 1, 4, f) != 4) {
         failed = 1;
@@ -32,10 +32,10 @@ int dmap_write(const char* path, uint32_t width, uint32_t height, const uint32_t
     if (fwrite(header, sizeof(uint32_t), 3, f) != 3) {
         failed = 1;
     }
-    if (fwrite(N, sizeof(uint32_t), pixels, f) != pixels) {
+    if (fwrite(hit_count, sizeof(uint32_t), pixels, f) != pixels) {
         failed = 1;
     }
-    if (fwrite(S, sizeof(uint32_t), pixels, f) != pixels) {
+    if (fwrite(color_sum, sizeof(float), pixels, f) != pixels) {
         failed = 1;
     }
     if (fclose(f) != 0) {
