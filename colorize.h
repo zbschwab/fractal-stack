@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-// function declarations here
+int colorize_fractal(char** argv);
 
 #ifdef __cplusplus
 }

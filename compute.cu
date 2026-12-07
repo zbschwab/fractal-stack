@@ -70,7 +70,7 @@ int t_count = 0;
 __device__ point_t apply_transform(const transform_t* t, point_t p) {
     // apply affine map (x, y) --> (u, v)
     float u = t->coefs[0] * p.x + t->coefs[1] * p.y + t->coefs[2];   // x1*x + x2*y + x3
-    float v = t->coefs[3] * p.x + t->coefs[4] * p.y + t->coefs[55];  // y1*x + y2*y + y3
+    float v = t->coefs[3] * p.x + t->coefs[4] * p.y + t->coefs[5];  // y1*x + y2*y + y3
 
     // apply variation map
     point_t q;
@@ -103,7 +103,7 @@ __device__ point_t apply_transform(const transform_t* t, point_t p) {
             break;
     }
     // apply color
-    p.c = 0.5f * (p.c + t->color);
+    q.c = 0.5f * (p.c + t->color);
     
     return q;
 }
@@ -148,7 +148,7 @@ __global__ void render_orbit(const transform_t *d_transforms, const int t_count,
         // randomly select a transformation
         float remaining = total_weight;
         int j;
-        for (j = 0; j < t_count; j++) {
+        for (j = 0; j < t_count-1; j++) {
             remaining -= weights[j];
             if (rand >= remaining) { break; }  // select transform
         }
@@ -164,7 +164,7 @@ __global__ void render_orbit(const transform_t *d_transforms, const int t_count,
         int row = (int)floorf((p.y - Y_MIN) * Y_SCALE);
 
         // atomically update histogram grids if point is in bounds
-        if ((0 <= col && col <= HIST_LEN) && (0 <= row && row <= HIST_LEN)) {
+        if ((col >= 0 && col < HIST_LEN) && (row >= 0 && row < HIST_LEN)) {
             atomicAdd(&hit_count[row * HIST_LEN + col], 1);
             atomicAdd(&color_sum[row * HIST_LEN + col], p.c);
         }
@@ -199,11 +199,6 @@ void render_fractal(const transform_t *d_transforms, uint32_t seed, uint32_t *hi
         fprintf(stderr, "kernel failed: %s\n", cudaGetErrorString(err));
         exit(1);
     }
-    // if (cudaGetLastError() != cudaSuccess ||        // launch errors (eg. too many threads)
-    //     cudaDeviceSynchronize() != cudaSuccess) {   // runtime errors
-    //     fprintf(stderr, "kernel failed\n");
-    //     exit(1);
-    // }
 
     // copy grids back to host (cpu)
     if (cudaMemcpy(hit_count, d_hit_count, sizeof(uint32_t) * HIST_BINS, cudaMemcpyDeviceToHost) != cudaSuccess
@@ -290,9 +285,8 @@ int read_config(char* filename) {
 // called like ./compute configs/config1.txt 
 // entrypoint into compute.cu
 int compute_fractal(char** argv) {
-    // check argc count; TODO
 
-    if (read_config(argv[2]) != 0) {
+    if (read_config(argv[4]) != 0) {
         fprintf(stderr, "Failed to parse config file %s in compute.cu.\n", argv[2]);
         perror(NULL);
         exit(2);
@@ -305,7 +299,7 @@ int compute_fractal(char** argv) {
 
     // generate seed
     uint32_t seed = (uint32_t)time(NULL);
-    printf("%d", seed);  // TEMP
+    // printf("%d", seed);  // TEMP
 
     // initialize hit count (N) and color sum (S) grids
     uint32_t *hit_count = (uint32_t*)malloc(HIST_BINS * sizeof(uint32_t));
@@ -314,7 +308,7 @@ int compute_fractal(char** argv) {
     render_fractal(d_transforms, seed, hit_count, color_sum);
 
     // write to .dmap
-    dmap_write("dmaps", HIST_LEN, HIST_LEN, hit_count, color_sum);
+    dmap_write(argv[3], HIST_LEN, HIST_LEN, hit_count, color_sum);
 
     free(hit_count);
     free(color_sum);
