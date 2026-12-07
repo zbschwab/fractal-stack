@@ -1,3 +1,5 @@
+#include <stdio.h>
+
 #include "util.h"
 
 #define DMAP_VERSION 1

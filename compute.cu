@@ -115,10 +115,10 @@ __global__ void render_orbit(const transform_t *d_transforms, const int t_count,
     // the kernel
 
     // global thread index
-    int thread_id = blockIdx.x * blockDim.x + threadIdx.x;
+    // int thread_id = blockIdx.x * blockDim.x + threadIdx.x;
 
     // get weights for each transform
-    float weights;
+    float weights[MAX_T];
     float total_weight = 0;
     for (int i = 0; i < t_count; i++) {
         weights[i] = d_transforms[i].weight;
@@ -147,13 +147,14 @@ __global__ void render_orbit(const transform_t *d_transforms, const int t_count,
 
         // randomly select a transformation
         float remaining = total_weight;
-        for (int i = 0; i < t_count; i++) {
-            remaining -= weights[i];
+        int j;
+        for (j = 0; j < t_count; j++) {
+            remaining -= weights[j];
             if (rand >= remaining) { break; }  // select transform
         }
 
         // evolve coordinates on phase plane
-        p = apply_transform(d_transforms[i], p);
+        p = apply_transform(&d_transforms[j], p);
 
         // discard first few steps of orbit
         if (i < WARMUP_ITERS) continue;
@@ -192,11 +193,17 @@ void render_fractal(const transform_t *d_transforms, uint32_t seed, uint32_t *hi
     dim3 grid(BLOCK_COUNT);
     render_orbit<<<grid, block>>>(d_transforms, t_count, seed, d_hit_count, d_color_sum);
 
-    if (cudaGetLastError() != cudaSuccess ||        // launch errors (eg. too many threads)
-        cudaDeviceSynchronize() != cudaSuccess) {   // runtime errors
-        fprintf(stderr, "kernel failed\n");
+    cudaError_t err = cudaGetLastError();
+    if (err == cudaSuccess) err = cudaDeviceSynchronize();
+    if (err != cudaSuccess) {
+        fprintf(stderr, "kernel failed: %s\n", cudaGetErrorString(err));
         exit(1);
     }
+    // if (cudaGetLastError() != cudaSuccess ||        // launch errors (eg. too many threads)
+    //     cudaDeviceSynchronize() != cudaSuccess) {   // runtime errors
+    //     fprintf(stderr, "kernel failed\n");
+    //     exit(1);
+    // }
 
     // copy grids back to host (cpu)
     if (cudaMemcpy(hit_count, d_hit_count, sizeof(uint32_t) * HIST_BINS, cudaMemcpyDeviceToHost) != cudaSuccess
@@ -285,8 +292,8 @@ int read_config(char* filename) {
 int compute_fractal(char** argv) {
     // check argc count; TODO
 
-    if (read_config(argv[1]) != 0) {
-        fprintf(stderr, "Failed to parse config file %s.\n", argv[1]);
+    if (read_config(argv[2]) != 0) {
+        fprintf(stderr, "Failed to parse config file %s in compute.cu.\n", argv[2]);
         perror(NULL);
         exit(2);
     }
