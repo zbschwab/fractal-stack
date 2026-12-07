@@ -2,8 +2,8 @@ CC := nvcc
 CFLAGS := -g
 
 TARGET := fractal-stack
-SOURCES := main.c compute.cu colorize.c
-HEADERS := colorize.h
+SOURCES := main.c compute.cu colorize.c util.c
+HEADERS := colorize.h util.h
 
 all: $(TARGET)
 
