@@ -44,6 +44,8 @@ int dmap_write(const char* path, uint32_t width, uint32_t height, const uint32_t
         fprintf(stderr, "%s: failed to write\n", path);
         return -1;
     }
+    printf("Fractal rendered: density map written to %s\n", path);
+
     return 0;
 }
 
