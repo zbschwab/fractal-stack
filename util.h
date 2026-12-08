@@ -18,9 +18,11 @@ typedef struct dmap {
     uint32_t* color_sum;
 } dmap_t;
 
-int dmap_write(const char* path, uint32_t width, uint32_t height, const uint32_t* hit_count, const uint32_t* color_sum);
+int write_dmap(const char* path, uint32_t width, uint32_t height, const uint32_t* hit_count, const uint32_t* color_sum);
 
-int dmap_read(const char* path, dmap_t* out);
+int read_dmap(const char* path, dmap_t* out);
+
+int write_png(const char* path, dmap_t* dmap, uint8_t* rgb_buf, uint32_t width, uint32_t height);
 
 #ifdef __cplusplus
 }

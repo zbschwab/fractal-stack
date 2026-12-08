@@ -1,5 +1,5 @@
 CC := nvcc
-CFLAGS := -g -G
+CFLAGS := -g -G -lpng
 
 TARGET := fractal-stack
 SOURCES := main.c compute.cu colorize.c util.c

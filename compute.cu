@@ -289,7 +289,7 @@ int compute_fractal(char** argv) {
     if (read_config(argv[4]) != 0) {
         fprintf(stderr, "Failed to parse config file %s in compute.cu.\n", argv[2]);
         perror(NULL);
-        exit(2);
+        return 1;
     }
 
     // copy transforms onto gpu
@@ -308,10 +308,10 @@ int compute_fractal(char** argv) {
     render_fractal(d_transforms, seed, hit_count, color_sum);
 
     // write to .dmap
-    dmap_write(argv[3], HIST_LEN, HIST_LEN, hit_count, color_sum);
+    write_dmap(argv[3], HIST_LEN, HIST_LEN, hit_count, color_sum);
 
     free(hit_count);
     free(color_sum);
     
-    exit(0);
+    return 0;
 }

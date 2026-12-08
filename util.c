@@ -1,11 +1,13 @@
+#include <png.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "util.h"
 
 #define DMAP_VERSION 1
 
 // saves one layer (the hit_count and color_sum grids) to a .dmap file
-int dmap_write(const char* path, uint32_t width, uint32_t height, const uint32_t* hit_count, const uint32_t* color_sum) {
+int write_dmap(const char* path, uint32_t width, uint32_t height, const uint32_t* hit_count, const uint32_t* color_sum) {
     if (width == 0 || height == 0) {
         fprintf(stderr, "%s: bad dimensions\n", path);
         return -1;
@@ -51,8 +53,30 @@ int dmap_write(const char* path, uint32_t width, uint32_t height, const uint32_t
     return 0;
 }
 
-/* int dmap_read(const char* path, dmap_t* out) {
+int read_dmap(const char* path, dmap_t* out) {
     // open file, check "DMAP" + version
     // read width/height, check file size matches
     // malloc N and S and read them in
-} */
+
+    return 0;
+}
+
+// credit: fuchsia.googlesource.com/third_party/libpng/+/main/example.c
+int write_png(const char* path, dmap_t* dmap, uint8_t* rgb_buf, uint32_t width, uint32_t height) {
+    // create and initialize png struct
+    png_image img;
+    memset(&img, 0, sizeof(img));
+    img.version = PNG_IMAGE_VERSION;
+    img.width = dmap->width;
+    img.height = dmap->height;
+    img.format = PNG_FORMAT_RGB;
+
+    // write png file
+    if (!png_image_write_to_file(&img, path, 0, rgb_buf, 0, NULL)) {
+        fprintf(stderr, "Failed to write png file %s in util.c.\n", path, img.message);
+        perror(NULL);
+        return 1;
+    }
+
+    return 0;
+}

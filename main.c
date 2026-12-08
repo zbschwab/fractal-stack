@@ -22,31 +22,25 @@ int check_input(int argc, char** argv) {
     // argv[1]: images/*.png
     char* ext = strrchr(argv[1], '.');
     if (strncmp(argv[1], "images/", 7) != 0 ||
-        ext == NULL || strcmp(ext, ".png") != 0) { 
-            printf("argv[1] err\n");
-            goto error; }
+        ext == NULL || strcmp(ext, ".png") != 0) { goto error; }
 
     // argv[2]: -r or -w flag
     int is_read = (argc == 4) && (strncmp(argv[2], "-r", 2) == 0);
     int is_write = (argc == 5) && (strncmp(argv[2], "-w", 2) == 0);
-    if (!is_read && !is_write) { 
-        printf("argv[2] err\n");
-        goto error; }
+    if (!is_read && !is_write) { goto error; }
 
     // argv[3]: dmaps/*.dmap
     ext = strrchr(argv[3], '.');
     if (strncmp(argv[3], "dmaps/", 6) != 0 ||
-        ext == NULL || strcmp(ext, ".dmap") != 0) { 
-            printf("argv[3] err\n");
-            goto error; }
+        ext == NULL || strcmp(ext, ".dmap") != 0) { goto error; }
      
     // argv[4]: configs/*.txt (optional, for -w)
-    ext = strrchr(argv[4], '.');
-    if (ext == NULL) { goto error; }
-    int is_config = (strncmp(argv[4], "configs/", 8) == 0) && (strcmp(ext, ".txt") == 0);
-    if (!is_config && !is_write) { 
-        printf("argv[4] err\n");
-        goto error; }
+    if (argc == 5) {
+        ext = strrchr(argv[4], '.');
+        if (ext == NULL) { goto error; }
+        int is_config = (strncmp(argv[4], "configs/", 8) == 0) && (strcmp(ext, ".txt") == 0);
+        if (!is_config && !is_write) { goto error; }
+    }
 
     if (is_read) {
         return INPUT_READ;
