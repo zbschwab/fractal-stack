@@ -51,8 +51,10 @@ int dmap_write(const char* path, uint32_t width, uint32_t height, const uint32_t
     return 0;
 }
 
-/* int dmap_read(const char* path, dmap_t* out) {
+int dmap_read(const char* path, dmap_t* out) {
     // open file, check "DMAP" + version
     // read width/height, check file size matches
     // malloc N and S and read them in
-} */
+
+    return 0;
+}

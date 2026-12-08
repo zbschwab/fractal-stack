@@ -110,7 +110,7 @@ __device__ point_t apply_transform(const transform_t* t, point_t p) {
 
 // credit for xorshift PRNG algorithm: https://www.alanzucconi.com/2026/08/15/xorshift-generators/#3-marsaglias-xorshift
 // credit for idea to use marsaglia's xorshift in this content (but incorrect implementation): https://github.com/tripplyons/cuda-fractal-renderer/blob/main/src/cuda_fractal_renderer/kernel.cu
-__global__ void render_orbit(const transform_t *d_transforms, const int t_count, uint32_t seed, uint32_t *hit_count, float *color_sum) {
+__global__ void render_orbit(const transform_t *d_transforms, const int t_count, uint32_t seed, uint32_t *hit_count, uint32_t *color_sum) {
     // evolve the orbit of a single point, 1 thread
     // the kernel
 
@@ -166,28 +166,28 @@ __global__ void render_orbit(const transform_t *d_transforms, const int t_count,
         // atomically update histogram grids if point is in bounds
         if ((col >= 0 && col < HIST_LEN) && (row >= 0 && row < HIST_LEN)) {
             atomicAdd(&hit_count[row * HIST_LEN + col], 1);
-            atomicAdd(&color_sum[row * HIST_LEN + col], p.c);
+            atomicAdd(&color_sum[row * HIST_LEN + col], (uint32_t)(p.c * DMAP_COLOR_SCALE + 0.5f));
         }
     }
 }
 
 
-void render_fractal(const transform_t *d_transforms, uint32_t seed, uint32_t *hit_count, float *color_sum) {
+void render_fractal(const transform_t *d_transforms, uint32_t seed, uint32_t *hit_count, uint32_t *color_sum) {
 
     // initialize hit count (N) and color sum (S) device (gpu) grids
     uint32_t* d_hit_count;
-    float* d_color_sum;
+    uint32_t* d_color_sum;
 
     // allocate space for grids on gpu
     if (cudaMalloc(&d_hit_count, HIST_BINS * sizeof(uint32_t)) != cudaSuccess ||
-        cudaMalloc(&d_color_sum, HIST_BINS * sizeof(float))    != cudaSuccess) {
+        cudaMalloc(&d_color_sum, HIST_BINS * sizeof(uint32_t))    != cudaSuccess) {
         fprintf(stderr, "cudaMalloc failed\n");
         exit(1);
     }
 
     // zero grids on gpu
     cudaMemset(d_hit_count, 0, HIST_BINS * sizeof(uint32_t));
-    cudaMemset(d_color_sum, 0, HIST_BINS * sizeof(float));
+    cudaMemset(d_color_sum, 0, HIST_BINS * sizeof(uint32_t));
 
     dim3 block(THREADS_PER_BLOCK);
     dim3 grid(BLOCK_COUNT);
@@ -202,7 +202,7 @@ void render_fractal(const transform_t *d_transforms, uint32_t seed, uint32_t *hi
 
     // copy grids back to host (cpu)
     if (cudaMemcpy(hit_count, d_hit_count, sizeof(uint32_t) * HIST_BINS, cudaMemcpyDeviceToHost) != cudaSuccess
-        || cudaMemcpy(color_sum, d_color_sum, sizeof(float) * HIST_BINS, cudaMemcpyDeviceToHost) != cudaSuccess) {
+        || cudaMemcpy(color_sum, d_color_sum, sizeof(uint32_t) * HIST_BINS, cudaMemcpyDeviceToHost) != cudaSuccess) {
         fprintf(stderr, "Failed to copy histogram grids from the GPU\n");
         exit(1);
     }
@@ -303,7 +303,7 @@ int compute_fractal(char** argv) {
 
     // initialize hit count (N) and color sum (S) grids
     uint32_t *hit_count = (uint32_t*)malloc(HIST_BINS * sizeof(uint32_t));
-    float *color_sum = (float*)malloc(HIST_BINS * sizeof(float));
+    uint32_t *color_sum = (uint32_t*)malloc(HIST_BINS * sizeof(uint32_t));
 
     render_fractal(d_transforms, seed, hit_count, color_sum);
 
