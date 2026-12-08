@@ -15,10 +15,10 @@ typedef struct dmap {
     uint32_t width;
     uint32_t height;
     uint32_t* hit_count;
-    float* color_sum;
+    uint32_t* color_sum;
 } dmap_t;
 
-int dmap_write(const char* path, uint32_t width, uint32_t height, const uint32_t* hit_count, const float* color_sum);
+int dmap_write(const char* path, uint32_t width, uint32_t height, const uint32_t* hit_count, const uint32_t* color_sum);
 
 int dmap_read(const char* path, dmap_t* out);
 

@@ -5,7 +5,7 @@
 #define DMAP_VERSION 1
 
 // saves one layer (the hit_count and color_sum grids) to a .dmap file
-int dmap_write(const char* path, uint32_t width, uint32_t height, const uint32_t* hit_count, const float* color_sum) {
+int dmap_write(const char* path, uint32_t width, uint32_t height, const uint32_t* hit_count, const uint32_t* color_sum) {
     if (width == 0 || height == 0) {
         fprintf(stderr, "%s: bad dimensions\n", path);
         return -1;
@@ -36,7 +36,7 @@ int dmap_write(const char* path, uint32_t width, uint32_t height, const uint32_t
     if (fwrite(hit_count, sizeof(uint32_t), pixels, f) != pixels) {
         failed = 1;
     }
-    if (fwrite(color_sum, sizeof(float), pixels, f) != pixels) {
+    if (fwrite(color_sum, sizeof(uint32_t), pixels, f) != pixels) {
         failed = 1;
     }
     if (fclose(f) != 0) {
@@ -51,10 +51,8 @@ int dmap_write(const char* path, uint32_t width, uint32_t height, const uint32_t
     return 0;
 }
 
-int dmap_read(const char* path, dmap_t* out) {
+/* int dmap_read(const char* path, dmap_t* out) {
     // open file, check "DMAP" + version
     // read width/height, check file size matches
     // malloc N and S and read them in
-
-    return 0;
-}
+} */
