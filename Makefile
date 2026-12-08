@@ -1,9 +1,9 @@
 CC := nvcc
-CFLAGS := -g
+CFLAGS := -g -G -lpng
 
 TARGET := fractal-stack
-SOURCES := main.c compute.cu colorize.c
-HEADERS := colorize.h
+SOURCES := main.c compute.cu colorize.c util.c
+HEADERS := colorize.h util.h
 
 all: $(TARGET)
 
@@ -24,4 +24,6 @@ format:
 	@echo "Done."
 
 .PHONY: all clean zip format
+
+# credit: forums.developer.nvidia.com/t/host-doesnt-work/164987/2
 

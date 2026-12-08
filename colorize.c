@@ -1,56 +1,28 @@
-#include "colorize.h"
 #include <stdio.h>
+#include <stdlib.h>
 
-#define DMAP_VERSION 1
+#include "colorize.h"
+#include "util.h"
 
-// saves one layer (the N and S grids) to a .dmap file
-int dmap_write(const char* path, uint32_t width, uint32_t height, const uint32_t* N, const uint32_t* S) {
-    if (width == 0 || height == 0) {
-        fprintf(stderr, "%s: bad dimensions\n", path);
-        return -1;
-    }
-
-    size_t pixels = width;
-    pixels = pixels * height;
-
-    FILE* f = fopen(path, "wb");
-    if (f == NULL){
-        perror(path);
-        return -1;
+int colorize_fractal(char** argv) {
+    dmap_t dmap;
+    if (read_dmap(argv[3], &dmap) != 0) {
+        fprintf(stderr, "Failed to parse dmap file %s in colorize.c.\n", argv[2]);
+        perror(NULL);
+        return 1;
     }
 
-    uint32_t header[3];
-    header[0] = DMAP_VERSION;
-    header[1] = width;
-    header[2] = height;
+    // make rgb buffer to write to png
+    uint8_t *rgb_buf = (uint8_t*)malloc(3 * dmap.width * dmap.height * sizeof(uint8_t));
 
-    // magic, header, n, s
-    int failed = 0;
-    if (fwrite("DMAP", 1, 4, f) != 4) {
-        failed = 1;
+    // write image to images/*.png
+    if (write_png(argv[1], &dmap, rgb_buf, dmap.width, dmap.height) != 0) {
+        fprintf(stderr, "Failed to parse dmap file %s in colorize.c.\n", argv[2]);
+        perror(NULL);
+        return 1;
     }
-    if (fwrite(header, sizeof(uint32_t), 3, f) != 3) {
-        failed = 1;
-    }
-    if (fwrite(N, sizeof(uint32_t), pixels, f) != pixels) {
-        failed = 1;
-    }
-    if (fwrite(S, sizeof(uint32_t), pixels, f) != pixels) {
-        failed = 1;
-    }
-    if (fclose(f) != 0) {
-        failed = 1;
-    }
-    if (failed == 1) {
-        fprintf(stderr, "%s: failed to write\n", path);
-        return -1;
-    }
+
+    free(rgb_buf);
+
     return 0;
 }
-
-/* int dmap_read(const char* path, dmap_t* out) {
-    // open file, check "DMAP" + version
-    // read width/height, check file size matches
-    // malloc N and S and read them in
-} */
-
