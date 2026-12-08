@@ -1,0 +1,31 @@
+#ifndef UTIL_H
+#define UTIL_H
+
+#include <stdint.h>
+
+// cpp so we can call it in compute.cu
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// every hit add 1 to N, add round(c * 255) to S (c b/t 0-1)
+#define DMAP_COLOR_SCALE 255
+
+typedef struct dmap {
+    uint32_t width;
+    uint32_t height;
+    uint32_t* hit_count;
+    uint32_t* color_sum;
+} dmap_t;
+
+int write_dmap(const char* path, uint32_t width, uint32_t height, const uint32_t* hit_count, const uint32_t* color_sum);
+
+int read_dmap(const char* path, dmap_t* out);
+
+int write_png(const char* path, dmap_t* dmap, uint8_t* rgb_buf, uint32_t width, uint32_t height);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
