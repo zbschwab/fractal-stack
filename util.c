@@ -1,5 +1,6 @@
 #include <png.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "util.h"
@@ -53,8 +54,19 @@ int write_dmap(const char* path, uint32_t width, uint32_t height, const uint32_t
     return 0;
 }
 
-int read_dmap(const char* path, dmap_t* out) {
+int read_dmap(const char* path, dmap_t* dmap) {
     // open file, check "DMAP" + version
+    dmap->width = 0;
+    dmap->height = 0;
+    dmap->hit_count = NULL;
+    dmap->color_sum = NULL;
+
+    // open the file
+    FILE* f = fopen(path, "rb");
+    if (f == NULL) {
+        perror(path);
+        return -1;
+    }
     // read width/height, check file size matches
     // malloc N and S and read them in
 
