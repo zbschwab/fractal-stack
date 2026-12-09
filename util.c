@@ -23,17 +23,18 @@ int write_dmap(const char* path, uint32_t width, uint32_t height, const uint32_t
         return -1;
     }
 
-    uint32_t header[3];
-    header[0] = DMAP_VERSION;
-    header[1] = width;
-    header[2] = height;
+    uint32_t f_header[3];
+    f_header[0] = DMAP_VERSION;
+    f_header[1] = width;
+    f_header[2] = height;
 
-    // magic, header, hit_count, color_sum
+    // file signature, f_header, hit_count, color_sum
+    // ABBY TODO: condense to single line ifs
     int failed = 0;
     if (fwrite("DMAP", 1, 4, f) != 4) {
         failed = 1;
     }
-    if (fwrite(header, sizeof(uint32_t), 3, f) != 3) {
+    if (fwrite(f_header, sizeof(uint32_t), 3, f) != 3) {
         failed = 1;
     }
     if (fwrite(hit_count, sizeof(uint32_t), pixels, f) != pixels) {
@@ -54,21 +55,43 @@ int write_dmap(const char* path, uint32_t width, uint32_t height, const uint32_t
     return 0;
 }
 
-int read_dmap(const char* path, dmap_t* dmap) {
-    // open file, check "DMAP" + version
-    dmap->width = 0;
-    dmap->height = 0;
-    dmap->hit_count = NULL;
-    dmap->color_sum = NULL;
-
+int read_dmap(const char* path, dmap_t* dmap) {    
     // open the file
     FILE* f = fopen(path, "rb");
     if (f == NULL) {
         perror(path);
         return -1;
     }
-    // read width/height, check file size matches
-    // malloc N and S and read them in
+    // init dmap struct fields to be read in
+    dmap->width = 0;
+    dmap->height = 0;
+    dmap->hit_count = NULL;
+    dmap->color_sum = NULL;
+    
+    // skip over the file signature
+    char f_signature[4];
+    fread(f_signature, 1, 4, f);
+
+    // read header to get version, width, height
+    uint32_t f_header[3];
+    fread(f_header, sizeof(uint32_t), 3, f);
+
+    // create/init # of px for grids
+    size_t pixels = f_header[1];
+    pixels = f_header[2] * pixels;
+
+    // malloc hit_count and color_sum
+    dmap->hit_count = (uint32_t*)malloc(pixels * sizeof(uint32_t));
+    dmap->color_sum = (uint32_t*)malloc(pixels * sizeof(uint32_t));
+
+    // read in hit_count and color_sum
+    fread(dmap->hit_count, sizeof(uint32_t), pixels, f);
+    fread(dmap->color_sum, sizeof(uint32_t), pixels, f);
+    // set the dimensions
+    dmap->width = f_header[1];
+    dmap->height = f_header[2];
+
+    fclose(f);
 
     return 0;
 }
