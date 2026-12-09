@@ -16,7 +16,7 @@ int compute_fractal(char** argv);
 int colorize_fractal(char** argv);
 
 int check_input(int argc, char** argv) {
-    if (argc < 4 || argc > 5) { goto error; }
+    if (argc < 5 || argc > 6) { goto error; }
 
     // check file folders and extensions
     // argv[1]: images/*.png
@@ -25,21 +25,26 @@ int check_input(int argc, char** argv) {
         ext == NULL || strcmp(ext, ".png") != 0) { goto error; }
 
     // argv[2]: -r or -w flag
-    int is_read = (argc == 4) && (strncmp(argv[2], "-r", 2) == 0);
-    int is_write = (argc == 5) && (strncmp(argv[2], "-w", 2) == 0);
+    int is_read = (argc == 5) && (strncmp(argv[2], "-r", 2) == 0);
+    int is_write = (argc == 6) && (strncmp(argv[2], "-w", 2) == 0);
     if (!is_read && !is_write) { goto error; }
 
     // argv[3]: dmaps/*.dmap
     ext = strrchr(argv[3], '.');
     if (strncmp(argv[3], "dmaps/", 6) != 0 ||
         ext == NULL || strcmp(ext, ".dmap") != 0) { goto error; }
-     
-    // argv[4]: configs/*.txt (optional, for -w)
-    if (argc == 5) {
-        ext = strrchr(argv[4], '.');
+
+    // argv[4]: color-configs/*.txt
+    ext = strrchr(argv[4], '.');
+    if (strncmp(argv[4], "color-configs/", 14) != 0 ||
+        ext == NULL || strcmp(ext, ".txt") != 0) { goto error; }
+
+    // argv[5]: render-configs/*.txt (optional, for -w)
+    if (argc == 6) {
+        ext = strrchr(argv[5], '.');
         if (ext == NULL) { goto error; }
-        int is_config = (strncmp(argv[4], "configs/", 8) == 0) && (strcmp(ext, ".txt") == 0);
-        if (!is_config && !is_write) { goto error; }
+        int is_rconfig = (strncmp(argv[5], "render-configs/", 15) == 0) && (strcmp(ext, ".txt") == 0);
+        if (!is_rconfig && !is_write) { goto error; }
     }
 
     if (is_read) {
@@ -49,8 +54,9 @@ int check_input(int argc, char** argv) {
     }
 
     error:
-        printf("\nUsage: ./fractal-stack <images/name.png> {-r | -w} <dmaps/name.dmap> {<configs/config1.txt>}\n");
-        printf("Give config file and -w flag to re-render fractal or -r to load a previous render.\n\n");
+        printf("\nUsage: ./fractal-stack <images/name.png> {-r | -w} <dmaps/name.dmap> <color-configs/color-config1.txt> {<render-configs/render-config1.txt>}\n");
+        printf("Give config files and -w flag to re-render fractal or -r to load a previous render.\n
+                Give hex codes without a #. The gradient from hex1 to hex2 is used to color the final image.\n");
         return 1;
 }
 

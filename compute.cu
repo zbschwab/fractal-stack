@@ -213,12 +213,12 @@ void render_fractal(const transform_t *d_transforms, uint32_t seed, uint32_t *hi
 
 
 // updates global transforms arr + # of transforms (global int)
-int read_config(char* filename) {
+int read_render_config(char* filename) {
     // credit: sudoku lab starter code (written by Charlie Curtsinger) for input file reading
-    // try to open .config input file
+    // try to open render config input file
     FILE* fp = fopen(filename, "r");
     if (fp == NULL) {
-        fprintf(stderr, "Failed to open config file %s.\n", filename);
+        fprintf(stderr, "Failed to open render config file %s.\n", filename);
         perror(NULL);
         return 1;
     }
@@ -278,16 +278,16 @@ int read_config(char* filename) {
         printf("Transform %i variation: %i\n", (i+1), transforms[i].variation);
     }
 
+    fclose(fp);
+
     return 0;
 }
 
 
-// called like ./compute configs/config1.txt 
-// entrypoint into compute.cu
 int compute_fractal(char** argv) {
 
-    if (read_config(argv[4]) != 0) {
-        fprintf(stderr, "Failed to parse config file %s in compute.cu.\n", argv[2]);
+    if (read_render_config(argv[5]) != 0) {
+        fprintf(stderr, "Failed to parse render config file %s in compute.cu.\n", argv[5]);
         perror(NULL);
         return 1;
     }
