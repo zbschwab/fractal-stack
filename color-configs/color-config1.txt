@@ -1,0 +1,9 @@
+FRACTAL COLOR CONFIG
+
+The rendered fractal is colored according to the parameters below.
+Hex colors c1 and c2 give the fractal's color gradient.
+
+### USER INPUT HERE: 
+
+c1: #34a8eb
+c2: #ebc334

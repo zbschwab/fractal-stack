@@ -1,13 +1,88 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "colorize.h"
 #include "util.h"
+
+/**
+ * 
+ * Read in the .dmap √
+Find $N_{max}$ (one pass over hit_count)
+ * Allocate an RGB buffer ($w \times h \times 3$ bytes) √
+For each pixel (if $N = 0$, write the background color):
+color index: $\bar{c} = S / (255N)$
+color: blend your two gradient colors, $C = (1-\bar{c})\,C_0 + \bar{c}\,C_1$
+brightness: $\alpha = \log(1+N) / \log(1+N_{max})$
+output: $\alpha C + (1-\alpha)\,C_{bg}$
+ * Write the buffer to PNG √
+ * Free everything √
+
+N --> N_max --> alpha ---+
+                         +--> RGB buffer --> PNG
+S, N --> c_bar --> C ----+
+ */
+
+typedef struct rgb {
+    uint8_t r;
+    uint8_t g;
+    uint8_t b;
+} rgb_t;
+
+typedef struct palette {
+    rgb_t c1;
+    rgb_t c2;
+} palette_t;
+
+palette_t palette = {0};
+
+// credit: https://ryanclark.me/rgb-to-hex-via-binary-shifting/
+void hex_to_rgb(const uint32_t hex, rgb_t* out) {
+    out->r = (hex >> 16) & 0xFF;
+    out->g = (hex >> 8) & 0xFF;
+    out->b = hex & 0xFF;
+}
+
+int read_color_config(char* filename) {
+    FILE* fp = fopen(filename, "r");
+    if (fp == NULL) {
+        fprintf(stderr, "Failed to open color config file %s.\n", filename);
+        perror(filename);
+        return 1;
+    }
+
+    // jump to user input in config file and read in params
+    // read color gradient bounds c1 and c2
+    char line[128];
+    char hex_str[7];  // 6-char hex + '\0'
+    int c1_valid = 0, c2_valid = 0;
+
+    while (fgets(line, sizeof(line), fp)) {
+        if ((sscanf(line, "c1: #%6[0-9a-fA-F]", hex_str) == 1) && strlen(hex_str) == 6) {
+            hex_to_rgb(strtoul(hex_str, NULL, 16), &palette.c1);
+            c1_valid = 1;
+        }
+        if ((sscanf(line, "c2: #%6[0-9a-fA-F]", hex_str) == 1) && strlen(hex_str) == 6) {
+            hex_to_rgb(strtoul(hex_str, NULL, 16), &palette.c2);
+            c2_valid = 1;
+        }
+    }
+    fclose(fp);
+
+    if (!c1_valid || !c2_valid) { return 1; }
+    return 0;
+}
 
 int colorize_fractal(char** argv) {
     dmap_t dmap;
     if (read_dmap(argv[3], &dmap) != 0) {
         fprintf(stderr, "Failed to parse dmap file %s in colorize.c.\n", argv[2]);
+        perror(NULL);
+        return 1;
+    }
+
+    if (read_color_config(argv[4]) != 0) {
+        fprintf(stderr, "Failed to parse color config file %s in colorize.c.\n", argv[4]);
         perror(NULL);
         return 1;
     }
