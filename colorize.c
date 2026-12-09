@@ -93,21 +93,36 @@ int colorize_fractal(char** argv) {
     uint32_t N_max = 0;
 
     for (size_t i = 0; i < pixels; i++) {
-        if (dmap.hit_count[i] > N_max) {
-            N_max = dmap.hit_count[i];
-        }
+        if (dmap.hit_count[i] > N_max) N_max = dmap.hit_count[i];
+        
     }
 
+    uint32_t N = 0;
+    uint32_t S = 0;
+    
+    // make rgb buffer to write to png
+    uint8_t *rgb_buf = (uint8_t*)malloc(3 * dmap.width * dmap.height * sizeof(uint8_t));
+    
     /* for each pixel (if N = 0, write the background color)
      * color index: c_bar = S / (255 * N)
      * color: blend the two gradient colors, C = (1 - c_bar) * C_0 + c_bar * C_1
      * brightness: alpha = log(1 + N) / log(1 + N_max)
      * output: alpha * C + (1 - alpha) * C_bg
      */
+    // credit: https://speice.io/2024/11/playing-with-fire-log-density/
+    for (size_t i = 0; i < pixels; i++) {
+        N = dmap.hit_count[i];
+        S = dmap.color_sum[i];
 
-
-    // make rgb buffer to write to png
-    uint8_t *rgb_buf = (uint8_t*)malloc(3 * dmap.width * dmap.height * sizeof(uint8_t));
+        // if N = 0, write the background color
+        if (N == 0) continue;
+        
+        // color index
+        float c_bar = (float)S / (255 * N);
+        // color: blend the two gradient colors 
+        // C = (1 - c_bar) * C_0 + c_bar * C_1
+        // brightness: alpha = log(1 + N) / log(1 + N_max)
+    }
 
     // write image to images/*.png
     if (write_png(argv[1], &dmap, rgb_buf, dmap.width, dmap.height) != 0) {
