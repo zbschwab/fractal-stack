@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 #include "colorize.h"
 #include "util.h"
@@ -110,18 +111,40 @@ int colorize_fractal(char** argv) {
      * output: alpha * C + (1 - alpha) * C_bg
      */
     // credit: https://speice.io/2024/11/playing-with-fire-log-density/
+
+    // init background color struct
+    rgb_t c_bg = {0, 0, 0};
+    uint8_t* pixel;
     for (size_t i = 0; i < pixels; i++) {
         N = dmap.hit_count[i];
         S = dmap.color_sum[i];
+        // 3 bytes/px -> rgb[0]: red, rgb[1]: green, rgb[2]: blue, ...
+        pixel = &rgb_buf[i*3];
 
         // if N = 0, write the background color
-        if (N == 0) continue;
+        if (N == 0) {
+            pixel[0] = c_bg.r; //bg red
+            pixel[1] = c_bg.g; //bg green
+            pixel[2] = c_bg.b; //bg blue
+            continue;
+        };
         
         // color index
         float c_bar = (float)S / (255 * N);
         // color: blend the two gradient colors 
         // C = (1 - c_bar) * C_0 + c_bar * C_1
+        float c_r = (1 - c_bar) * palette.c1.r + c_bar * palette.c2.r;
+        float c_g = (1 - c_bar) * palette.c1.g + c_bar * palette.c2.g;
+        float c_b = (1 - c_bar) * palette.c1.b + c_bar * palette.c2.b;
         // brightness: alpha = log(1 + N) / log(1 + N_max)
+        
+        float hist_log_max = log(1.0 + N_max);
+        float hist_log = log(1.0 + N);
+        float alpha = hist_log / hist_log_max;
+
+        pixel[0] = (uint8_t)(alpha * c_r + (1 - alpha) * c_bg.r);
+        pixel[1] = (uint8_t)(alpha * c_g + (1 - alpha) * c_bg.g);
+        pixel[2] = (uint8_t)(alpha * c_b + (1 - alpha) * c_bg.b);
     }
 
     // write image to images/*.png
@@ -132,6 +155,8 @@ int colorize_fractal(char** argv) {
     }
 
     free(rgb_buf);
+    free(dmap.hit_count);
+    free(dmap.color_sum);
 
     return 0;
 }
