@@ -8,6 +8,7 @@
 
 #include "compute.h"
 #include "colorize.h"
+#include "util.h"
 
 #define MAX_PATH_LEN 128
 #define MAX_LAYERS 5
@@ -15,17 +16,9 @@
 
 enum { INPUT_ERR, INPUT_READ, INPUT_WRITE };
 
-typedef struct args {
-    char img[MAX_PATH_LEN];
-    char dmap_stem[MAX_PATH_LEN];
-    int n_layers;
-    char color_cfg[MAX_PATH_LEN];
-    char render_cfg[MAX_PATH_LEN];
-} args_t;
+int compute_fractal(const char* render_cfg, char* dmap_out);
 
-int compute_fractal(const args_t* args);
-
-int colorize_fractal(const args_t* args);
+int colorize_fractal(const char* color_cfg, const int n_layers);
 
 // check input for safety and expand path names
 int check_input(int argc, char** argv, args_t* out) {
@@ -90,13 +83,16 @@ int main(int argc, char** argv) {
     int render_mode = check_input(argc, argv, &args);
     if (render_mode == INPUT_ERR) { exit(1); }
 
-    // render fractal
+    // render N fractal lays
     if (render_mode == INPUT_WRITE) {
-        if (compute_fractal(&args) != 0) { exit(1); }
+        for (int i = 0; i < args.n_layers; i++) {
+            char dmap = snprintf(dmap, MAX_PATH_LEN, "%s-%d.dmap", out.dmap_stem, i+1);
+            if (compute_fractal(out.render_cfg, dmap) != 0) { exit(1); }
+        }
     }
 
     // colorize fractal: read in just-rendered or previously rendered fractal and colorize
-    if (colorize_fractal(&args) != 0) { exit(1); }
+    if (colorize_fractal(out.color_cfg, out.n_layers) != 0) { exit(1); }
 
     exit(0);
 }

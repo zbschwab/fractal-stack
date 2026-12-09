@@ -284,10 +284,10 @@ int read_render_config(char* filename) {
 }
 
 
-int compute_fractal(char** argv) {
+int compute_fractal(const char* render_cfg, char* dmap_out) {
 
-    if (read_render_config(argv[5]) != 0) {
-        fprintf(stderr, "Failed to parse render config file %s in compute.cu.\n", argv[5]);
+    if (read_render_config(render_cfg) != 0) {
+        fprintf(stderr, "Failed to parse render config file %s in compute.cu.\n", render_cfg);
         perror(NULL);
         return 1;
     }
@@ -308,7 +308,7 @@ int compute_fractal(char** argv) {
     render_fractal(d_transforms, seed, hit_count, color_sum);
 
     // write to .dmap
-    write_dmap(argv[3], HIST_LEN, HIST_LEN, hit_count, color_sum);
+    write_dmap(dmap_out, HIST_LEN, HIST_LEN, hit_count, color_sum);
 
     free(hit_count);
     free(color_sum);

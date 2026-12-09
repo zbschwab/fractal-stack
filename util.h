@@ -11,6 +11,14 @@ extern "C" {
 // every hit add 1 to N, add round(c * 255) to S (c b/t 0-1)
 #define DMAP_COLOR_SCALE 255
 
+typedef struct args {
+    char img[MAX_PATH_LEN];
+    char dmap_stem[MAX_PATH_LEN];
+    int n_layers;
+    char color_cfg[MAX_PATH_LEN];
+    char render_cfg[MAX_PATH_LEN];
+} args_t;
+
 typedef struct dmap {
     uint32_t width;
     uint32_t height;
