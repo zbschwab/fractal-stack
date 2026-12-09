@@ -44,7 +44,7 @@ int check_input(int argc, char** argv) {
         ext = strrchr(argv[5], '.');
         if (ext == NULL) { goto error; }
         int is_rconfig = (strncmp(argv[5], "render-configs/", 15) == 0) && (strcmp(ext, ".txt") == 0);
-        if (!is_rconfig && !is_write) { goto error; }
+        if (!is_rconfig) { goto error; }
     }
 
     if (is_read) {
@@ -55,9 +55,9 @@ int check_input(int argc, char** argv) {
 
     error:
         printf("\nUsage: ./fractal-stack <images/name.png> {-r | -w} <dmaps/name.dmap> <color-configs/color-config1.txt> {<render-configs/render-config1.txt>}\n");
-        printf("Give config files and -w flag to re-render fractal or -r to load a previous render.\n
-                Give hex codes without a #. The gradient from hex1 to hex2 is used to color the final image.\n");
-        return 1;
+        printf("Give config files and -w flag to re-render fractal or -r to load a previous render.\n"
+               "Give hex codes without a #. The gradient from hex1 to hex2 is used to color the final image.\n");
+        return INPUT_ERR;
 }
 
 int main(int argc, char** argv) {

@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "colorize.h"
 #include "util.h"
@@ -14,8 +15,8 @@ color index: $\bar{c} = S / (255N)$
 color: blend your two gradient colors, $C = (1-\bar{c})\,C_0 + \bar{c}\,C_1$
 brightness: $\alpha = \log(1+N) / \log(1+N_{max})$
 output: $\alpha C + (1-\alpha)\,C_{bg}$
-Write the buffer to PNG
-Free everything
+ * Write the buffer to PNG √
+ * Free everything √
 
 N --> N_max --> alpha ---+
                          +--> RGB buffer --> PNG
