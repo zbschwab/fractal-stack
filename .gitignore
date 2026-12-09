@@ -1,0 +1,7 @@
+# for mac
+./dSYM
+
+
+*.d
+*.o
+fractal-stack
