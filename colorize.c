@@ -48,7 +48,7 @@ void hex_to_rgb(const uint32_t hex, rgb_t* out) {
     out->b = hex & 0xFF;
 }
 
-int read_color_config(char* filename) {
+int read_color_config(const char* filename) {
     FILE* fp = fopen(filename, "r");
     if (fp == NULL) {
         fprintf(stderr, "Failed to open color config file %s.\n", filename);
@@ -61,7 +61,7 @@ int read_color_config(char* filename) {
     char hex_str[7];  // 6-char hex + '\0'
 
     // read global background color (TEMP)
-    rgb_t bkgd = 0;
+    rgb_t bkgd = {0, 0, 0};
     while (fgets(line, sizeof(line), fp)) {
         if (sscanf(line, "background: #%6[0-9a-fA-F]", hex_str) == 1 &&
             strlen(hex_str) == 6) {
@@ -77,6 +77,7 @@ int read_color_config(char* filename) {
 
     // read in table of params (.dmap, weight, c1, c2)
     int n = 0;
+    char *tok = strtok(line, "|");
     while (n < layers && fgets(line, sizeof(line), fp)) {
         if (line[0] != '|' || !tok) break;  // table ended
 
@@ -90,16 +91,16 @@ int read_color_config(char* filename) {
         if (matched != 4 || c1_str[7] != '\0' || c2_str[7] != '\0') continue;
 
         // fill palette struct with colorization params
-        hex_to_rgb(strtoul(c1_str, NULL, 16), palettes[n].c1);
-        hex_to_rgb(strtoul(c2_str, NULL, 16), palettes[n].c2);
-        hex_to_rgb(strtoul(bkgd, NULL, 16), palettes[n].bkgd);
+        hex_to_rgb(strtoul(c1_str, NULL, 16), &palettes[n].c1);
+        hex_to_rgb(strtoul(c2_str, NULL, 16), &palettes[n].c2);
+        palettes[n].bkgd = bkgd;
         palettes[n].weight = weight;
         palettes[n].dmap_path = strcat("dmaps/", dmap_name);
 
         n++;
     }
 
-    if (n < 0) { layers = n };  // update layer count to how many were actually read in
+    if (n < 0) { layers = n; }  // update layer count to how many were actually read in
 
     fclose(fp);
     return 0;
@@ -135,7 +136,7 @@ int colorize_layer(palette_t palette, rgb_t* rgb_buf) {
         N = dmap.hit_count[i];
         S = dmap.color_sum[i];
         // 3 bytes/px -> rgb[0]: red, rgb[1]: green, rgb[2]: blue, ...
-        pixel = &rgb_buf[i*3];
+        pixel = &rgb_buf[i*3];  // note to abby: idk what you meant to do here type-wise
 
         // if N = 0, write the background color
         if (N == 0) {
@@ -158,19 +159,19 @@ int colorize_layer(palette_t palette, rgb_t* rgb_buf) {
         float hist_log = log(1.0 + N);
         float alpha = palette.weight * (hist_log / hist_log_max);  // weighted alpha
 
-        pixel[0] = (uint8_t)(alpha * c_r + (1 - alpha) * c_bg.r);
-        pixel[1] = (uint8_t)(alpha * c_g + (1 - alpha) * c_bg.g);
-        pixel[2] = (uint8_t)(alpha * c_b + (1 - alpha) * c_bg.b);
+        pixel[0] = (uint8_t)(alpha * c_r + (1 - alpha) * palette.bkgd.r);
+        pixel[1] = (uint8_t)(alpha * c_g + (1 - alpha) * palette.bkgd.g);
+        pixel[2] = (uint8_t)(alpha * c_b + (1 - alpha) * palette.bkgd.b);
     }
 
     return 0;
 }
 
-void superpose(rgb_t* rgb_acc, rgb_t* rgb_layer, size_t sz) {
+void superpose_layers(rgb_t* rgb_acc, rgb_t* rgb_layer, size_t sz) {
     for (size_t i = 0; i < sz; i++) {
-        rgb_acc[i]->r += rgb_layer[i]->r;
-        rgb_acc[i]->g += rgb_layer[i]->g;
-        rgb_acc[i]->b += rgb_layer[i]->b;
+        rgb_acc[i].r += rgb_layer[i].r;
+        rgb_acc[i].g += rgb_layer[i].g;
+        rgb_acc[i].b += rgb_layer[i].b;
     }
 }
 
@@ -197,14 +198,20 @@ int colorize_fractal(const char* color_cfg, const char* img_path, const int n_la
         return 1;
     }
 
+    // we're just going to assume that all dmaps have the same dimensions. i mean, it's not like we gave you a way to change them
+    dmap_t dmap;
+    read_dmap(palettes[0].dmap_path, &dmap);
+    uint32_t width = dmap.width;
+    uint32_t height = dmap.height;
+
     // make rgb buffer to add to cumulative buffer
-    size_t buf_sz = 3 * dmap.width * dmap.height * sizeof(uint8_t)
+    size_t buf_sz = 3 * width * height * sizeof(uint8_t);
     uint8_t *rgb_buf = (uint8_t*)malloc(buf_sz);
     uint8_t *rgb_acc = (uint8_t*)malloc(buf_sz);
 
     for (int i = 0; i < layers; i++) {
         // colorize each layer and cumulatively add to rgb buffer
-        if (colorize_layer(palettes[i]0, rgb_buf) != 0) {
+        if (colorize_layer(palettes[i], rgb_buf) != 0) {
             fprintf(stderr, "Failed to colorize layer %s in colorize.c.\n", palettes[i].dmap_path);
             perror(NULL);
             return 1;

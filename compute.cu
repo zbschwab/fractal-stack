@@ -213,7 +213,7 @@ void render_fractal(const transform_t *d_transforms, uint32_t seed, uint32_t *hi
 
 
 // updates global transforms arr + # of transforms (global int)
-int read_render_config(char* filename) {
+int read_render_config(const char* filename) {
     // credit: sudoku lab starter code (written by Charlie Curtsinger) for input file reading
     // try to open render config input file
     FILE* fp = fopen(filename, "r");

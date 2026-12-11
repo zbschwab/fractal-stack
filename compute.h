@@ -5,7 +5,7 @@
 extern "C" {
 #endif
 
-int compute_fractal(char** argv);
+int compute_fractal(const char* render_cfg, char* dmap_out);
 
 #ifdef __cplusplus
 }

@@ -48,13 +48,17 @@ int check_input(int argc, char** argv, args_t* out) {
 
     // arguments required for -w
     // check layer count, argv[5] --> N
-    int layers = strtol(argv[5]);
+    int layers = strtol(argv[5], NULL, 10);
+    printf("layers: %d\n", layers);  // TEST
     if (layers < 1 || layers > MAX_LAYERS) { goto error; }
     out->n_layers = layers;
 
     // argv[4] --> dmaps/dmap-stem
+    size_t stem_len = strlen(argv[4]);
+    if (stem_len < 1 || stem_len >= MAX_PATH_LEN - DMAP_SUFFIX_LEN) { goto error; }
     if (strrchr(argv[4], '.') != NULL || strchr(argv[4], '/') != NULL) { goto error; }
-    if (n < 1 || n >= MAX_PATH_LEN - DMAP_SUFFIX_LEN) { goto error; }
+    snprintf(out->dmap_stem, MAX_PATH_LEN, "%s", argv[4]);
+    // if (n < 1 || n >= MAX_PATH_LEN - DMAP_SUFFIX_LEN) { goto error; }
 
     // argv[6] --> render-configs/*.txt
     ext = strrchr(argv[6], '.');
@@ -82,15 +86,23 @@ int main(int argc, char** argv) {
     if (render_mode == INPUT_ERR) { exit(1); }
 
     // render N fractal lays
+    args_t clean_args = args;
+    char dmap[MAX_PATH_LEN];
+    int len;
     if (render_mode == INPUT_WRITE) {
         for (int i = 0; i < args.n_layers; i++) {
-            char dmap = snprintf(dmap, MAX_PATH_LEN, "%s-%d.dmap", out.dmap_stem, i+1);
-            if (compute_fractal(out.render_cfg, dmap) != 0) { exit(1); }
+            char dmap[MAX_PATH_LEN];
+            len = snprintf(dmap, sizeof(dmap), "%s-%d.dmap", clean_args.dmap_stem, i+1);  // out.dmap_stem
+            if (len < 0 || len >= (int)sizeof(dmap)) {
+                printf("dmap path too long\n");
+                exit(1);
+            }
+            if (compute_fractal(clean_args.render_cfg, dmap) != 0) { exit(1); }  // out.render_cfg
         }
     }
 
     // colorize fractal: read in just-rendered or previously rendered fractal and colorize
-    if (colorize_fractal(out.color_cfg, out.img, out.n_layers) != 0) { exit(1); }
+    if (colorize_fractal(clean_args.color_cfg, clean_args.img, clean_args.n_layers) != 0) { exit(1); }  // out.color_cfg, out.img, out.n_layers
 
     exit(0);
 }

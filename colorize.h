@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-int colorize_fractal(char** argv);
+int colorize_fractal(const char* color_cfg, const char* img_path, const int n_layers);
 
 #ifdef __cplusplus
 }
