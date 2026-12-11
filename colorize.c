@@ -34,6 +34,7 @@ typedef struct palette {
     rgb_t c1;
     rgb_t c2;
     rgb_t bkgd;  // image background color
+    float weight;  // weights alpha value (opacity)
     char* dmap_path;
 } palette_t;
 
@@ -92,6 +93,7 @@ int read_color_config(char* filename) {
         hex_to_rgb(strtoul(c1_str, NULL, 16), palettes[n].c1);
         hex_to_rgb(strtoul(c2_str, NULL, 16), palettes[n].c2);
         hex_to_rgb(strtoul(bkgd, NULL, 16), palettes[n].bkgd);
+        palettes[n].weight = weight;
         palettes[n].dmap_path = strcat("dmaps/", dmap_name);
 
         n++;
@@ -103,6 +105,75 @@ int read_color_config(char* filename) {
     return 0;
 }
 
+/* for each pixel (if N = 0, write the background color)
+    * color index: c_bar = S / (255 * N)
+    * color: blend the two gradient colors, C = (1 - c_bar) * C_0 + c_bar * C_1
+    * brightness: alpha = log(1 + N) / log(1 + N_max)
+    * output: alpha * C + (1 - alpha) * C_bg
+    */
+// credit: https://speice.io/2024/11/playing-with-fire-log-density/
+int colorize_layer(palette_t palette, rgb_t* rgb_buf) {
+    // read in .dmap associated with this colorization palette
+    dmap_t dmap;
+    read_dmap(palette.dmap_path, &dmap);
+
+    // find N_max (one pass over hit_count)
+    size_t pixels = dmap.width;
+    pixels = pixels * dmap.height;
+    uint32_t N_max = 0;
+
+    for (size_t i = 0; i < pixels; i++) {
+        if (dmap.hit_count[i] > N_max) N_max = dmap.hit_count[i];
+    }
+
+    uint32_t N = 0;
+    uint32_t S = 0;
+
+    // init background color struct
+    uint8_t* pixel;
+    for (size_t i = 0; i < pixels; i++) {
+        N = dmap.hit_count[i];
+        S = dmap.color_sum[i];
+        // 3 bytes/px -> rgb[0]: red, rgb[1]: green, rgb[2]: blue, ...
+        pixel = &rgb_buf[i*3];
+
+        // if N = 0, write the background color
+        if (N == 0) {
+            pixel[0] = palette.bkgd.r;
+            pixel[1] = palette.bkgd.g;
+            pixel[2] = palette.bkgd.b;
+            continue;
+        }
+        
+        // color index
+        float c_bar = (float)S / (255 * N);
+        // color: blend the two gradient colors 
+        // C = (1 - c_bar) * C_0 + c_bar * C_1
+        float c_r = (1 - c_bar) * palette.c1.r + c_bar * palette.c2.r;
+        float c_g = (1 - c_bar) * palette.c1.g + c_bar * palette.c2.g;
+        float c_b = (1 - c_bar) * palette.c1.b + c_bar * palette.c2.b;
+        // brightness: alpha = log(1 + N) / log(1 + N_max)
+        
+        float hist_log_max = log(1.0 + N_max);
+        float hist_log = log(1.0 + N);
+        float alpha = palette.weight * (hist_log / hist_log_max);  // weighted alpha
+
+        pixel[0] = (uint8_t)(alpha * c_r + (1 - alpha) * c_bg.r);
+        pixel[1] = (uint8_t)(alpha * c_g + (1 - alpha) * c_bg.g);
+        pixel[2] = (uint8_t)(alpha * c_b + (1 - alpha) * c_bg.b);
+    }
+
+    return 0;
+}
+
+void superpose(rgb_t* rgb_acc, rgb_t* rgb_layer, size_t sz) {
+    for (size_t i = 0; i < sz; i++) {
+        rgb_acc[i]->r += rgb_layer[i]->r;
+        rgb_acc[i]->g += rgb_layer[i]->g;
+        rgb_acc[i]->b += rgb_layer[i]->b;
+    }
+}
+
 /**
  * combine layers:
  * - read in color-config
@@ -112,7 +183,7 @@ int read_color_config(char* filename) {
  * - 
  */
 
-int colorize_fractal(const char* color_cfg, const int n_layers) {
+int colorize_fractal(const char* color_cfg, const char* img_path, const int n_layers) {
 
     if (n_layers < 1 || n_layers > MAX_LAYERS) {
         printf("# of layers given is over the max limit of %d.\n", MAX_LAYERS);
@@ -126,81 +197,30 @@ int colorize_fractal(const char* color_cfg, const int n_layers) {
         return 1;
     }
 
+    // make rgb buffer to add to cumulative buffer
+    size_t buf_sz = 3 * dmap.width * dmap.height * sizeof(uint8_t)
+    uint8_t *rgb_buf = (uint8_t*)malloc(buf_sz);
+    uint8_t *rgb_acc = (uint8_t*)malloc(buf_sz);
+
     for (int i = 0; i < layers; i++) {
-        // calculate each layer and cumulatively add to rgb buffer
+        // colorize each layer and cumulatively add to rgb buffer
+        if (colorize_layer(palettes[i]0, rgb_buf) != 0) {
+            fprintf(stderr, "Failed to colorize layer %s in colorize.c.\n", palettes[i].dmap_path);
+            perror(NULL);
+            return 1;
+        }
+        superpose_layers(rgb_acc, rgb_buf, buf_sz);
     }
 
-
-    //
-    
-    
-    // find N_max (one pass over hit_count)
-    size_t pixels = dmap.width;
-    pixels = pixels * dmap.height;
-    uint32_t N_max = 0;
-
-    for (size_t i = 0; i < pixels; i++) {
-        if (dmap.hit_count[i] > N_max) N_max = dmap.hit_count[i];
-        
-    }
-
-    uint32_t N = 0;
-    uint32_t S = 0;
-    
-    // make rgb buffer to write to png
-    uint8_t *rgb_buf = (uint8_t*)malloc(3 * dmap.width * dmap.height * sizeof(uint8_t));
-    
-    /* for each pixel (if N = 0, write the background color)
-     * color index: c_bar = S / (255 * N)
-     * color: blend the two gradient colors, C = (1 - c_bar) * C_0 + c_bar * C_1
-     * brightness: alpha = log(1 + N) / log(1 + N_max)
-     * output: alpha * C + (1 - alpha) * C_bg
-     */
-    // credit: https://speice.io/2024/11/playing-with-fire-log-density/
-
-    // init background color struct
-    rgb_t c_bg = {0, 0, 0};
-    uint8_t* pixel;
-    for (size_t i = 0; i < pixels; i++) {
-        N = dmap.hit_count[i];
-        S = dmap.color_sum[i];
-        // 3 bytes/px -> rgb[0]: red, rgb[1]: green, rgb[2]: blue, ...
-        pixel = &rgb_buf[i*3];
-
-        // if N = 0, write the background color
-        if (N == 0) {
-            pixel[0] = c_bg.r; //bg red
-            pixel[1] = c_bg.g; //bg green
-            pixel[2] = c_bg.b; //bg blue
-            continue;
-        };
-        
-        // color index
-        float c_bar = (float)S / (255 * N);
-        // color: blend the two gradient colors 
-        // C = (1 - c_bar) * C_0 + c_bar * C_1
-        float c_r = (1 - c_bar) * palette.c1.r + c_bar * palette.c2.r;
-        float c_g = (1 - c_bar) * palette.c1.g + c_bar * palette.c2.g;
-        float c_b = (1 - c_bar) * palette.c1.b + c_bar * palette.c2.b;
-        // brightness: alpha = log(1 + N) / log(1 + N_max)
-        
-        float hist_log_max = log(1.0 + N_max);
-        float hist_log = log(1.0 + N);
-        float alpha = hist_log / hist_log_max;
-
-        pixel[0] = (uint8_t)(alpha * c_r + (1 - alpha) * c_bg.r);
-        pixel[1] = (uint8_t)(alpha * c_g + (1 - alpha) * c_bg.g);
-        pixel[2] = (uint8_t)(alpha * c_b + (1 - alpha) * c_bg.b);
-    }
-
-    // write image to images/*.png
-    if (write_png(argv[1], &dmap, rgb_buf, dmap.width, dmap.height) != 0) {
-        fprintf(stderr, "Failed to parse dmap file %s in colorize.c.\n", argv[2]);
+    // write cumulative rgb buffer to images/*.png
+    if (write_png(img_path, &dmap, rgb_acc, dmap.width, dmap.height) != 0) {
+        fprintf(stderr, "Failed to write png %s in colorize.c.\n", img_path);
         perror(NULL);
         return 1;
     }
 
     free(rgb_buf);
+    free(rgb_acc);
     free(dmap.hit_count);
     free(dmap.color_sum);
 

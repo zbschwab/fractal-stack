@@ -92,7 +92,6 @@ int read_dmap(const char* path, dmap_t* dmap) {
     dmap->height = f_header[2];
 
     fclose(f);
-
     return 0;
 }
 

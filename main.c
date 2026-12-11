@@ -16,7 +16,7 @@ enum { INPUT_ERR, INPUT_READ, INPUT_WRITE };
 
 int compute_fractal(const char* render_cfg, char* dmap_out);
 
-int colorize_fractal(const char* color_cfg, const int n_layers);
+int colorize_fractal(const char* color_cfg, const char* img_path, const int n_layers);
 
 // check input for safety and expand path names
 int check_input(int argc, char** argv, args_t* out) {
@@ -90,7 +90,7 @@ int main(int argc, char** argv) {
     }
 
     // colorize fractal: read in just-rendered or previously rendered fractal and colorize
-    if (colorize_fractal(out.color_cfg, out.n_layers) != 0) { exit(1); }
+    if (colorize_fractal(out.color_cfg, out.img, out.n_layers) != 0) { exit(1); }
 
     exit(0);
 }
