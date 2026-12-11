@@ -11,6 +11,9 @@ extern "C" {
 // every hit add 1 to N, add round(c * 255) to S (c b/t 0-1)
 #define DMAP_COLOR_SCALE 255
 
+#define MAX_PATH_LEN 128  // max .dmap path length
+#define MAX_LAYERS 5  // max # of fractal layers that can be stacked
+
 typedef struct args {
     char img[MAX_PATH_LEN];
     char dmap_stem[MAX_PATH_LEN];

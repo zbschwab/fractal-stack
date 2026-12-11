@@ -10,8 +10,6 @@
 #include "colorize.h"
 #include "util.h"
 
-#define MAX_PATH_LEN 128
-#define MAX_LAYERS 5
 #define DMAP_SUFFIX_LEN 8  // "-N.dmap" + '\0'
 
 enum { INPUT_ERR, INPUT_READ, INPUT_WRITE };

@@ -33,9 +33,12 @@ typedef struct rgb {
 typedef struct palette {
     rgb_t c1;
     rgb_t c2;
+    rgb_t bkgd;  // image background color
+    char* dmap_path;
 } palette_t;
 
-palette_t palette = {0};
+palette_t palettes[MAX_LAYERS] = {0};
+int layers = 1;
 
 // credit: https://ryanclark.me/rgb-to-hex-via-binary-shifting/
 void hex_to_rgb(const uint32_t hex, rgb_t* out) {
@@ -53,41 +56,84 @@ int read_color_config(char* filename) {
     }
 
     // jump to user input in config file and read in params
-    // read color gradient bounds c1 and c2
     char line[128];
     char hex_str[7];  // 6-char hex + '\0'
-    int c1_valid = 0, c2_valid = 0;
 
+    // read global background color (TEMP)
+    rgb_t bkgd = 0;
     while (fgets(line, sizeof(line), fp)) {
-        if ((sscanf(line, "c1: #%6[0-9a-fA-F]", hex_str) == 1) && strlen(hex_str) == 6) {
-            hex_to_rgb(strtoul(hex_str, NULL, 16), &palette.c1);
-            c1_valid = 1;
-        }
-        if ((sscanf(line, "c2: #%6[0-9a-fA-F]", hex_str) == 1) && strlen(hex_str) == 6) {
-            hex_to_rgb(strtoul(hex_str, NULL, 16), &palette.c2);
-            c2_valid = 1;
+        if (sscanf(line, "background: #%6[0-9a-fA-F]", hex_str) == 1 &&
+            strlen(hex_str) == 6) {
+            hex_to_rgb(strtoul(hex_str, NULL, 16), &bkgd);
+            break;
         }
     }
-    fclose(fp);
 
-    if (!c1_valid || !c2_valid) { return 1; }
+    // read in the weight & color gradient bounds c1 and c2 for each .dmap layer
+    // advance to header row, then skip separator line
+    while (fgets(line, sizeof(line), fp) && (line[0] != '|')) {}
+    fgets(line, sizeof(line), fp);
+
+    // read in table of params (.dmap, weight, c1, c2)
+    int n = 0;
+    while (n < layers && fgets(line, sizeof(line), fp)) {
+        if (line[0] != '|' || !tok) break;  // table ended
+
+        char dmap_name[64], c1_str[7], c2_str[7];
+        float weight;
+        int matched = sscanf(line,
+            "| %63[^| \t\r\n] | %f | #%6[0-9a-fA-F] | #%6[0-9a-fA-F]",
+            dmap_name, &weight, c1_str, c2_str);
+        
+        // skip over rows with blank or invalid cells
+        if (matched != 4 || c1_str[7] != '\0' || c2_str[7] != '\0') continue;
+
+        // fill palette struct with colorization params
+        hex_to_rgb(strtoul(c1_str, NULL, 16), palettes[n].c1);
+        hex_to_rgb(strtoul(c2_str, NULL, 16), palettes[n].c2);
+        hex_to_rgb(strtoul(bkgd, NULL, 16), palettes[n].bkgd);
+        palettes[n].dmap_path = strcat("dmaps/", dmap_name);
+
+        n++;
+    }
+
+    if (n < 0) { layers = n };  // update layer count to how many were actually read in
+
+    fclose(fp);
     return 0;
 }
 
-int colorize_fractal(char** argv) {
-    dmap_t dmap;
-    if (read_dmap(argv[3], &dmap) != 0) {
-        fprintf(stderr, "Failed to parse dmap file %s in colorize.c.\n", argv[2]);
+/**
+ * combine layers:
+ * - read in color-config
+ * - find N_max of each dmap
+ * - allocate layer and accumulated rgb buffers (2)
+ * - fill layer buffer, add w_k * rgb_k to acc buffer
+ * - 
+ */
+
+int colorize_fractal(const char* color_cfg, const int n_layers) {
+
+    if (n_layers < 1 || n_layers > MAX_LAYERS) {
+        printf("# of layers given is over the max limit of %d.\n", MAX_LAYERS);
+        return 1;
+    }
+    layers = n_layers;  // set global layer count
+
+    if (read_color_config(color_cfg) != 0) {
+        fprintf(stderr, "Failed to parse color config file %s in colorize.c.\n", color_cfg);
         perror(NULL);
         return 1;
     }
 
-    if (read_color_config(argv[4]) != 0) {
-        fprintf(stderr, "Failed to parse color config file %s in colorize.c.\n", argv[4]);
-        perror(NULL);
-        return 1;
+    for (int i = 0; i < layers; i++) {
+        // calculate each layer and cumulatively add to rgb buffer
     }
 
+
+    //
+    
+    
     // find N_max (one pass over hit_count)
     size_t pixels = dmap.width;
     pixels = pixels * dmap.height;
