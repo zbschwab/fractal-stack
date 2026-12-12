@@ -48,6 +48,15 @@ void hex_to_rgb(const uint32_t hex, rgb_t* out) {
     out->b = hex & 0xFF;
 }
 
+// just to make the blending calcs in colorize_layer prettier/readable :P
+rgb_t blend(rgb_t color1, rgb_t color2, float wt) {
+    rgb_t result;
+    result.r = ((1 - wt) * color1.r) + (wt * color2.r);
+    result.g = ((1 - wt) * color1.g) + (wt * color2.g);
+    result.b = ((1 - wt) * color1.b) + (wt * color2.b);
+    return result;
+}
+
 int read_color_config(const char* filename) {
     FILE* fp = fopen(filename, "r");
     if (fp == NULL) {
@@ -140,28 +149,21 @@ int colorize_layer(palette_t palette, rgb_t* rgb_buf) {
 
         // if N = 0, write the background color
         if (N == 0) {
-            pixel->r = palette.bkgd.r;
-            pixel->g = palette.bkgd.g;
-            pixel->b = palette.bkgd.b;
+            *pixel = palette.bkgd;
             continue;
         }
         
         // color index
         float c_bar = (float)S / (255 * N);
         // color: blend the two gradient colors 
-        // C = (1 - c_bar) * C_0 + c_bar * C_1
-        float c_r = (1 - c_bar) * palette.c1.r + c_bar * palette.c2.r;
-        float c_g = (1 - c_bar) * palette.c1.g + c_bar * palette.c2.g;
-        float c_b = (1 - c_bar) * palette.c1.b + c_bar * palette.c2.b;
+        // C = (1 - c_bar) * C_0 + c_bar * C_1 -> (calc moved to blend fn)
+        rgb_t C = blend(palette.c1, palette.c2, c_bar);
+
         // brightness: alpha = log(1 + N) / log(1 + N_max)
-        
         float hist_log_max = log(1.0 + N_max);
         float hist_log = log(1.0 + N);
         float alpha = palette.weight * (hist_log / hist_log_max);  // weighted alpha
-
-        pixel->r = alpha * c_r + (1 - alpha) * palette.bkgd.r;
-        pixel->g = alpha * c_g + (1 - alpha) * palette.bkgd.g;
-        pixel->b = alpha * c_b + (1 - alpha) * palette.bkgd.b;
+        *pixel = blend(palette.bkgd, C, alpha);
     }
 
     return 0;
