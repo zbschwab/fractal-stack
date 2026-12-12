@@ -131,18 +131,18 @@ int colorize_layer(palette_t palette, rgb_t* rgb_buf) {
     uint32_t S = 0;
 
     // init background color struct
-    uint8_t* pixel;
+    rgb_t* pixel;
     for (size_t i = 0; i < pixels; i++) {
         N = dmap.hit_count[i];
         S = dmap.color_sum[i];
-        // 3 bytes/px -> rgb[0]: red, rgb[1]: green, rgb[2]: blue, ...
-        pixel = &rgb_buf[i*3];  // note to abby: idk what you meant to do here type-wise
+        
+        pixel = &rgb_buf[i];
 
         // if N = 0, write the background color
         if (N == 0) {
-            pixel[0] = palette.bkgd.r;
-            pixel[1] = palette.bkgd.g;
-            pixel[2] = palette.bkgd.b;
+            pixel->r = palette.bkgd.r;
+            pixel->g = palette.bkgd.g;
+            pixel->b = palette.bkgd.b;
             continue;
         }
         
@@ -159,9 +159,9 @@ int colorize_layer(palette_t palette, rgb_t* rgb_buf) {
         float hist_log = log(1.0 + N);
         float alpha = palette.weight * (hist_log / hist_log_max);  // weighted alpha
 
-        pixel[0] = (uint8_t)(alpha * c_r + (1 - alpha) * palette.bkgd.r);
-        pixel[1] = (uint8_t)(alpha * c_g + (1 - alpha) * palette.bkgd.g);
-        pixel[2] = (uint8_t)(alpha * c_b + (1 - alpha) * palette.bkgd.b);
+        pixel->r = alpha * c_r + (1 - alpha) * palette.bkgd.r;
+        pixel->g = alpha * c_g + (1 - alpha) * palette.bkgd.g;
+        pixel->b = alpha * c_b + (1 - alpha) * palette.bkgd.b;
     }
 
     return 0;
