@@ -35,7 +35,7 @@ typedef struct palette {
     rgb_t c2;
     rgb_t bkgd;  // image background color
     float weight;  // weights alpha value (opacity)
-    char[MAX_PATH_LEN] dmap_path;
+    char  dmap_path[MAX_PATH_LEN];
 } palette_t;
 
 palette_t palettes[MAX_LAYERS] = {0};
@@ -211,8 +211,8 @@ int colorize_fractal(const char* color_cfg, const char* img_path, const int n_la
 
     // make rgb buffer to add to cumulative buffer
     size_t pixel_count = (size_t)dmap.width * dmap.height;
-    uint8_t *rgb_buf = (uint8_t*)malloc(pixel_count * sizeof(rgb_t));
-    uint8_t *rgb_acc = (uint8_t*)calloc(pixel_count * sizeof(rgb_t));
+    rgb_t *rgb_buf = (rgb_t*)malloc(pixel_count * sizeof(rgb_t));
+    rgb_t *rgb_acc = (rgb_t*)calloc(pixel_count, sizeof(rgb_t));
 
     for (int i = 0; i < n_layers; i++) {
         // colorize each layer and cumulatively add to rgb buffer

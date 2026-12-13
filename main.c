@@ -82,8 +82,7 @@ int main(int argc, char** argv) {
     int render_mode = check_input(argc, argv, &args);
     if (render_mode == INPUT_ERR) { exit(1); }
 
-    // render N fractal lays
-    char dmap[MAX_PATH_LEN];
+    // render N fractal layers
     if (render_mode == INPUT_WRITE) {
         for (int i = 0; i < args.n_layers; i++) {
             char dmap[MAX_PATH_LEN];
