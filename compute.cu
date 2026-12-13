@@ -11,7 +11,7 @@
 #include "util.h"
 
 // input restrictions
-#define MAX_T 8
+#define MAX_T 8  // max # of transforms that can be randomly selected from
 
 #define BLOCK_COUNT 256        // # of blocks, B
 #define THREADS_PER_BLOCK 256  // # of threads per block, M
@@ -237,6 +237,12 @@ int read_render_config(const char* filename) {
         char *tok = strtok(line, "|");
         if (line[0] != '|' || !tok) break;  // table ended
 
+        if (n >= MAX_T) { 
+            fprintf(stderr, "too many transforms\n"); 
+            fclose(fp); 
+            return 1; 
+        }
+
         float cells[8];
         for (int i = 0; i < 8; i++) {
             tok = strtok(NULL, "|");
@@ -256,9 +262,9 @@ int read_render_config(const char* filename) {
     int id;
     char var[16];
     while (fgets(line, sizeof(line), fp)) {
-        if ((sscanf(line, " T%d affine --> %16s", &id, var) == 2)
+        if ((sscanf(line, " T%d affine --> %15s", &id, var) == 2)
             && id >= 1 && id <= n) {  // check that we only have Ts with read params
-                int v;
+                int v = V_LIN;
                 if (!strcmp(var, "linear")) { v = V_LIN; }
                 else if (!strcmp(var, "sinusoidal")) { v = V_SIN; }
                 else if (!strcmp(var, "spherical")) { v = V_SPH; }
@@ -279,7 +285,6 @@ int read_render_config(const char* filename) {
     }
 
     fclose(fp);
-
     return 0;
 }
 

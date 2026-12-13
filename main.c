@@ -14,13 +14,9 @@
 
 enum { INPUT_ERR, INPUT_READ, INPUT_WRITE };
 
-int compute_fractal(const char* render_cfg, char* dmap_out);
-
-int colorize_fractal(const char* color_cfg, const char* img_path, const int n_layers);
-
 // check input for safety and expand path names
 int check_input(int argc, char** argv, args_t* out) {
-    if (argc != 4 && argc != 7) { goto error; }  // length of either full read or write call
+    if (argc != 5 && argc != 7) { goto error; }  // length of either full read or write call
     char* ext;
     int n;
 
@@ -40,19 +36,20 @@ int check_input(int argc, char** argv, args_t* out) {
     if (n < 1 || n >= MAX_PATH_LEN) { goto error; }
 
     // argv[3] --> {-r | -w}
-    int is_read = (argc == 4) && (strcmp(argv[3], "-r") == 0);
+    int is_read = (argc == 5) && (strcmp(argv[3], "-r") == 0);
     int is_write = (argc == 7) && (strcmp(argv[3], "-w") == 0);
     if (!is_read && !is_write) { goto error; }
+
+    // check layer count, for -r argv[4] --> N, -w argv[5] --> N
+    char* n_str = is_read ? argv[4] : argv[5];
+    char* end;
+    long n_layers = strtol(n_str, &end, 10);
+    if (*end != '\0' || n_layers < 1 || n_layers > MAX_LAYERS) { goto error; }
+    out->n_layers = (int)n_layers;
 
     if (is_read) { return INPUT_READ; }
 
     // arguments required for -w
-    // check layer count, argv[5] --> N
-    int layers = strtol(argv[5], NULL, 10);
-    printf("layers: %d\n", layers);  // TEST
-    if (layers < 1 || layers > MAX_LAYERS) { goto error; }
-    out->n_layers = layers;
-
     // argv[4] --> dmaps/dmap-stem
     size_t stem_len = strlen(argv[4]);
     if (stem_len < 1 || stem_len >= MAX_PATH_LEN - DMAP_SUFFIX_LEN) { goto error; }
@@ -72,9 +69,9 @@ int check_input(int argc, char** argv, args_t* out) {
 
     error:
         printf("\nUsage:\n"
-               "   ./fractal-stack <out.png> <color-config.txt> -r\n"
+               "   ./fractal-stack <out.png> <color-config.txt> -r <N>\n"
                "   ./fractal-stack <out.png> <color-config.txt> -w <dmap-stem> <N> <render-config.txt>\n\n"
-               "   -r    load previously rendered dmaps and colorize\n"
+               "   -r    load <N> previously rendered dmaps and colorize\n"
                "   -w    render <N> layers (1-%d) to <dmap-stem>-1.dmap..<dmap-stem>-<N>.dmap, then colorize\n"
                "         (note: these dmap filenames should match those in <color-config.txt>)\n\n", MAX_LAYERS);
         return INPUT_ERR;
@@ -86,23 +83,21 @@ int main(int argc, char** argv) {
     if (render_mode == INPUT_ERR) { exit(1); }
 
     // render N fractal lays
-    args_t clean_args = args;
     char dmap[MAX_PATH_LEN];
-    int len;
     if (render_mode == INPUT_WRITE) {
         for (int i = 0; i < args.n_layers; i++) {
             char dmap[MAX_PATH_LEN];
-            len = snprintf(dmap, sizeof(dmap), "%s-%d.dmap", clean_args.dmap_stem, i+1);  // out.dmap_stem
+            int len = snprintf(dmap, sizeof(dmap), "dmaps/%s-%d.dmap", args.dmap_stem, i+1);  // out.dmap_stem
             if (len < 0 || len >= (int)sizeof(dmap)) {
                 printf("dmap path too long\n");
                 exit(1);
             }
-            if (compute_fractal(clean_args.render_cfg, dmap) != 0) { exit(1); }  // out.render_cfg
+            if (compute_fractal(args.render_cfg, dmap) != 0) { exit(1); }  // out.render_cfg
         }
     }
 
     // colorize fractal: read in just-rendered or previously rendered fractal and colorize
-    if (colorize_fractal(clean_args.color_cfg, clean_args.img, clean_args.n_layers) != 0) { exit(1); }  // out.color_cfg, out.img, out.n_layers
+    if (colorize_fractal(args.color_cfg, args.img, args.n_layers) != 0) { exit(1); }  // out.color_cfg, out.img, out.n_layers
 
     exit(0);
 }

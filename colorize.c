@@ -35,11 +35,10 @@ typedef struct palette {
     rgb_t c2;
     rgb_t bkgd;  // image background color
     float weight;  // weights alpha value (opacity)
-    char* dmap_path;
+    char[MAX_PATH_LEN] dmap_path;
 } palette_t;
 
 palette_t palettes[MAX_LAYERS] = {0};
-int layers = 1;
 
 // credit: https://ryanclark.me/rgb-to-hex-via-binary-shifting/
 void hex_to_rgb(const uint32_t hex, rgb_t* out) {
@@ -57,12 +56,12 @@ rgb_t blend(rgb_t color1, rgb_t color2, float wt) {
     return result;
 }
 
-int read_color_config(const char* filename) {
+int read_color_config(const char* filename, int n_layers) {
     FILE* fp = fopen(filename, "r");
     if (fp == NULL) {
         fprintf(stderr, "Failed to open color config file %s.\n", filename);
         perror(filename);
-        return 1;
+        return -1;
     }
 
     // jump to user input in config file and read in params
@@ -86,9 +85,8 @@ int read_color_config(const char* filename) {
 
     // read in table of params (.dmap, weight, c1, c2)
     int n = 0;
-    char *tok = strtok(line, "|");
-    while (n < layers && fgets(line, sizeof(line), fp)) {
-        if (line[0] != '|' || !tok) break;  // table ended
+    while (n < n_layers && fgets(line, sizeof(line), fp)) {
+        if (line[0] != '|') break;  // table ended
 
         char dmap_name[64], c1_str[7], c2_str[7];
         float weight;
@@ -96,23 +94,22 @@ int read_color_config(const char* filename) {
             "| %63[^| \t\r\n] | %f | #%6[0-9a-fA-F] | #%6[0-9a-fA-F]",
             dmap_name, &weight, c1_str, c2_str);
         
-        // skip over rows with blank or invalid cells
-        if (matched != 4 || c1_str[7] != '\0' || c2_str[7] != '\0') continue;
+        // skip over rows with blank or invalid cells, check that weight is [0,1)
+        if (matched != 4 || strlen(c1_str) != 6 || strlen(c2_str) != 6 ||
+            !(weight >= 0 && weight <= 1)) continue;
 
         // fill palette struct with colorization params
         hex_to_rgb(strtoul(c1_str, NULL, 16), &palettes[n].c1);
         hex_to_rgb(strtoul(c2_str, NULL, 16), &palettes[n].c2);
         palettes[n].bkgd = bkgd;
         palettes[n].weight = weight;
-        palettes[n].dmap_path = strcat("dmaps/", dmap_name);
+        snprintf(palettes[n].dmap_path, MAX_PATH_LEN, "dmaps/%s", dmap_name);
 
         n++;
     }
 
-    if (n < 0) { layers = n; }  // update layer count to how many were actually read in
-
     fclose(fp);
-    return 0;
+    return n;
 }
 
 /* for each pixel (if N = 0, write the background color)
@@ -165,15 +162,21 @@ int colorize_layer(palette_t palette, rgb_t* rgb_buf) {
         float alpha = palette.weight * (hist_log / hist_log_max);  // weighted alpha
         *pixel = blend(palette.bkgd, C, alpha);
     }
-
+    free(dmap.hit_count);
+    free(dmap.color_sum);
     return 0;
 }
 
 void superpose_layers(rgb_t* rgb_acc, rgb_t* rgb_layer, size_t sz) {
     for (size_t i = 0; i < sz; i++) {
-        rgb_acc[i].r += rgb_layer[i].r;
-        rgb_acc[i].g += rgb_layer[i].g;
-        rgb_acc[i].b += rgb_layer[i].b;
+        int r = rgb_acc[i].r + rgb_layer[i].r;
+        int g = rgb_acc[i].g + rgb_layer[i].g;
+        int b = rgb_acc[i].b + rgb_layer[i].b;
+
+        // clamp upper end at 255, so a pixel at max brightness doesn't overflow
+        rgb_acc[i].r = r > 255 ? 255 : r;
+        rgb_acc[i].g = g > 255 ? 255 : g;
+        rgb_acc[i].b = b > 255 ? 255 : b;
     }
 }
 
@@ -192,37 +195,37 @@ int colorize_fractal(const char* color_cfg, const char* img_path, const int n_la
         printf("# of layers given is over the max limit of %d.\n", MAX_LAYERS);
         return 1;
     }
-    layers = n_layers;  // set global layer count
 
-    if (read_color_config(color_cfg) != 0) {
-        fprintf(stderr, "Failed to parse color config file %s in colorize.c.\n", color_cfg);
-        perror(NULL);
+    int layers_found = read_color_config(color_cfg, n_layers);
+
+    if (layers_found != n_layers) {
+        fprintf(stderr, "%s: expected %d valid layers, got %d.\n", color_cfg, n_layers, layers_found);
         return 1;
     }
 
     // we're just going to assume that all dmaps have the same dimensions. i mean, it's not like we gave you a way to change them
     dmap_t dmap;
-    read_dmap(palettes[0].dmap_path, &dmap);
+    if (read_dmap(palettes[0].dmap_path, &dmap) != 0) { return 1; }
     uint32_t width = dmap.width;
     uint32_t height = dmap.height;
 
     // make rgb buffer to add to cumulative buffer
-    size_t buf_sz = 3 * width * height * sizeof(uint8_t);
-    uint8_t *rgb_buf = (uint8_t*)malloc(buf_sz);
-    uint8_t *rgb_acc = (uint8_t*)malloc(buf_sz);
+    size_t pixel_count = (size_t)dmap.width * dmap.height;
+    uint8_t *rgb_buf = (uint8_t*)malloc(pixel_count * sizeof(rgb_t));
+    uint8_t *rgb_acc = (uint8_t*)calloc(pixel_count * sizeof(rgb_t));
 
-    for (int i = 0; i < layers; i++) {
+    for (int i = 0; i < n_layers; i++) {
         // colorize each layer and cumulatively add to rgb buffer
         if (colorize_layer(palettes[i], rgb_buf) != 0) {
             fprintf(stderr, "Failed to colorize layer %s in colorize.c.\n", palettes[i].dmap_path);
             perror(NULL);
             return 1;
         }
-        superpose_layers(rgb_acc, rgb_buf, buf_sz);
+        superpose_layers(rgb_acc, rgb_buf, pixel_count);
     }
 
     // write cumulative rgb buffer to images/*.png
-    if (write_png(img_path, &dmap, rgb_acc, dmap.width, dmap.height) != 0) {
+    if (write_png(img_path, &dmap, (uint8_t*)rgb_acc, dmap.width, dmap.height) != 0) {
         fprintf(stderr, "Failed to write png %s in colorize.c.\n", img_path);
         perror(NULL);
         return 1;

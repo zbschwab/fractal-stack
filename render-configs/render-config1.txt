@@ -1,7 +1,7 @@
 FRACTAL RENDER CONFIG
 
 ### USER INPUT HERE: fill table cells (blank cell = 0)
-(note: color must be within interval [0,1])
+(note: colors and weight must be within interval [0,1))
 
 | transforms | weight | color | x1 | x2 | x3 | y1 | y2 | y3 |
 |------------|--------|-------|----|----|----|----|----|----|
