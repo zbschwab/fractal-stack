@@ -37,7 +37,7 @@
  * - (hardware limit) max threads/block = 1024
  * - in MathLAN GPU (T1000) max of 896 threads execute an instr. per clock cycle (14 SMs x 62 cores)
  * 
- * - histogram is 2048x2048 px, image is downsampled to 1024x1024 px
+ * - histogram is 2048x2048 px, (image is downsampled to 1024x1024 px) <-- not yet, maybe later
  * - we pick iteration count based on desired avg. hits per bin + 20 iters to burn at start so orbits start closer to their attractors
  * - est. iter_max = h*W*H/orbit_count = (100 * 2048 * 2048)/256^2
  * - note: w/ h=100, noise lvl = 1/sqrt(100) = 0.1 (via Poisson distribution)
@@ -273,16 +273,6 @@ int read_render_config(const char* filename) {
                 transforms[id-1].variation = v;
         }
     }
-    // test config file read-in
-    for (int i = 0; i < n; i++) {
-        printf("Transform %i: weight = %f, color = %f,\n    x1=%f, x2=%f, x3=%f,\n    y1=%f, y2=%f, y3=%f\n",
-            (i+1), transforms[i].weight, transforms[i].color, transforms[i].coefs[0], transforms[i].coefs[1],
-            transforms[i].coefs[2], transforms[i].coefs[3], transforms[i].coefs[4], transforms[i].coefs[5]);
-    }
-
-    for (int i = 0; i < n; i++) {
-        printf("Transform %i variation: %i\n", (i+1), transforms[i].variation);
-    }
 
     fclose(fp);
     return 0;
@@ -303,7 +293,8 @@ int compute_fractal(const char* render_cfg, char* dmap_out) {
     cudaMemcpy(d_transforms, transforms, t_count * sizeof(transform_t), cudaMemcpyHostToDevice);
 
     // generate seed
-    uint32_t seed = (uint32_t)time(NULL);
+    static uint32_t layer = 0;
+    uint32_t seed = (uint32_t)time(NULL) + BLOCK_COUNT * layer++;
     // printf("%d", seed);  // TEMP
 
     // initialize hit count (N) and color sum (S) grids

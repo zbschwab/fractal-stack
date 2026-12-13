@@ -1,0 +1,22 @@
+FRACTAL COLOR CONFIG
+
+The rendered fractal is colored according to the parameters below.
+Hex colors c1 and c2 give the fractal's color gradient.
+
+Give the list of fractal .dmaps you'd like layered in the final image.
+If the number of files listed below exceeds the number of layers N entered
+on CLI, only the first N files will be read and used.
+
+### USER INPUT HERE: fill background color & table cells
+(note: colors must be valid hex codes, layers are names of .dmap files in dmaps/.
+any rows with empty cells will be ignored.)
+
+background: #000000
+
+|   layers   | weight |    c1     |    c2     |
+|------------|--------|-----------|-----------|
+|  amap-1.dmap |  0.3   | #f0a202 | #d95d39 |
+|  amap-2.dmap |  0.5   | #0e1428 | #455959 |
+|  amap-3.dmap |  0.2   | #7b9e89 | #ffffff |
+|            |        |           |           |
+|            |        |           |           |

@@ -29,23 +29,13 @@ int write_dmap(const char* path, uint32_t width, uint32_t height, const uint32_t
     f_header[2] = height;
 
     // file signature, f_header, hit_count, color_sum
-    // ABBY TODO: condense to single line ifs
-    int failed = 0;
-    if (fwrite("DMAP", 1, 4, f) != 4) {
-        failed = 1;
-    }
-    if (fwrite(f_header, sizeof(uint32_t), 3, f) != 3) {
-        failed = 1;
-    }
-    if (fwrite(hit_count, sizeof(uint32_t), pixels, f) != pixels) {
-        failed = 1;
-    }
-    if (fwrite(color_sum, sizeof(uint32_t), pixels, f) != pixels) {
-        failed = 1;
-    }
-    if (fclose(f) != 0) {
-        failed = 1;
-    }
+    int failed = (fwrite("DMAP", 1, 4, f) != 4  // if all cases pass, failed = 0
+        || fwrite(f_header, sizeof(uint32_t), 3, f) != 3
+        || fwrite(hit_count, sizeof(uint32_t), pixels, f) != pixels
+        || fwrite(color_sum, sizeof(uint32_t), pixels, f) != pixels);
+
+    if (fclose(f) != 0) { failed = 1; }
+
     if (failed == 1) {
         fprintf(stderr, "%s: failed to write\n", path);
         return -1;
@@ -111,6 +101,7 @@ int write_png(const char* path, dmap_t* dmap, uint8_t* rgb_buf, uint32_t width, 
         perror(NULL);
         return 1;
     }
-
+    printf("Image written to %s\n", path);
+    
     return 0;
 }
