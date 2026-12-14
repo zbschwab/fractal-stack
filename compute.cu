@@ -17,10 +17,12 @@
 #define THREADS_PER_BLOCK 256  // # of threads per block, M
 #define ORBIT_COUNT (BLOCK_COUNT * THREADS_PER_BLOCK)   // note: independent of phase space size
 #define ITER_MAX 6400          // # of steps each point takes
+#define PROBE_ITER_MAX (ITER_MAX / 100)  // # of iters the initial probing render takes
 #define WARMUP_ITERS 20        // discard first n steps to give points time to settle near attractors
 
 #define HIST_LEN 2048                // histogram side length
 #define HIST_BINS (HIST_LEN * HIST_LEN)  // # of bins in each histogram
+#define PROBE_POINTS (THREADS_PER_BLOCK * PROBE_ITER_MAX);
 
 // viewing window dimensions (which part of the phase plane is covered by the histogram)
 #define X_MIN (-2.0f)
@@ -66,7 +68,6 @@ typedef struct transform {
 transform_t transforms[MAX_T] = {0};
 int t_count = 0;
 
-
 __device__ point_t apply_transform(const transform_t* t, point_t p) {
     // apply affine map (x, y) --> (u, v)
     float u = t->coefs[0] * p.x + t->coefs[1] * p.y + t->coefs[2];   // x1*x + x2*y + x3
@@ -108,14 +109,89 @@ __device__ point_t apply_transform(const transform_t* t, point_t p) {
     return q;
 }
 
+// find window for fractal render by rendering some points for 10% of full-run iters and using point density to identify and center attractors
+// we store points on continuous plane and use them to set image window bounds instead of converting them to histogram bins (like render_orbit does)
+// credit: flam3_estimate_bounding_box() in flam3.c from flam3 project (the og fractal flame rendering program) @ https://github.com/scottdraves/flam3/blob/master/flam3.c
+__global__ void render_probe(const transform_t *d_transforms, const int t_count, uint32_t seed, float *xs, float *ys) {
+    // get weights for each transform
+    float weights[MAX_T];
+    float total_weight = 0;
+    for (int i = 0; i < t_count; i++) {
+        weights[i] = d_transforms[i].weight;
+        total_weight += weights[i];
+    }
+    
+    // marsaglia's xorshift algorithm to randomly select a transformation
+    uint32_t xorshift_state = (seed + blockIdx.x) * (uint32_t)1024 + threadIdx.x;
+    if (xorshift_state == 0) xorshift_state = 1;
+
+    // initialize point at center of grid
+    point_t p = {0.0f, 0.0f, 0.5f};
+    
+    // evolve orbit for set # of steps
+    for (int i = 0; i < PROBE_ITER_MAX+WARMUP_ITERS; i++) {
+        // generate new PRNG w/ xorshift
+        xorshift_state ^= xorshift_state << 13;
+        xorshift_state ^= xorshift_state >> 17;
+        xorshift_state ^= xorshift_state << 5;
+
+        // randomly select a (weighted) transformation
+        // uint32_t has 32 bits of precision, float only holds 24, so preserve value by 
+        // dropping least-signficant 8 bits and normalizing to [0,1)
+        float rand = (xorshift_state >> 8) * (1.0f / 16777216.0f);
+        rand = rand * total_weight;  // norm to weight sum
+
+        // randomly select a transformation
+        float remaining = total_weight;
+        int j;
+        for (j = 0; j < t_count-1; j++) {
+            remaining -= weights[j];
+            if (rand >= remaining) { break; }  // select transform
+        }
+
+        // evolve coordinates on phase plane
+        p = apply_transform(&d_transforms[j], p);
+
+        // discard first few steps of orbit
+        if (i < WARMUP_ITERS) continue;
+
+        // store point on continuous plane
+        int k = threadIdx.x * PROBE_ITERS + (i - WARMUP_ITERS);
+        xs[k] = p.x;
+        ys[k] = p.y;
+    }
+}
+
+// credit: https://www.geeksforgeeks.org/c/comparator-function-of-qsort-in-c/
+int cmp_float(const void* a, const void* b) {
+    float x = *(const float*)a;
+    float y = *(const float*)b;
+    return (x > y) - (x < y);
+}
+
+void set_window(float *xs, float *ys, float *x_min, float *y_min, float *scale) {
+    // sort coordinate arrays and get 0.5%-95.5% range of fractal (to ignore outliers)
+    qsort(xs, PROBE_POINTS, sizeof(float), cmp_float);
+    qsort(ys, PROBE_POINTS, sizeof(float), cmp_float);
+
+    float frac_x_min = xs[PROBE_POINTS/200];  // index 0.5% of the way into arr
+    float frac_x_max = xs[PROBE_POINTS - 1 - PROBE_POINTS/200];  // index 95.5% of the way into arr
+    float frac_y_min = ys[PROBE_POINTS/200];  
+    float frac_y_max = ys[PROBE_POINTS - 1 - PROBE_POINTS/200];
+
+    // calculate window (square, centered, 5% pading)
+    float range = 1.05 * fmax(frac_x_max - frac_x_min, frac_y_max - frac_y_min);  // add some padding to capture fractal whisps
+    if (range <= 0) { range = 1.0f; }  // attractor collapsed to point
+    x_min = 0.5f * (x_lo + x_hi - range);
+    y_min = 0.5f * (y_lo + y_hi - range);
+    scale = HIST_LEN / range;
+    
+}
+
 // credit for xorshift PRNG algorithm: https://www.alanzucconi.com/2026/08/15/xorshift-generators/#3-marsaglias-xorshift
 // credit for idea to use marsaglia's xorshift in this content (but incorrect implementation): https://github.com/tripplyons/cuda-fractal-renderer/blob/main/src/cuda_fractal_renderer/kernel.cu
-__global__ void render_orbit(const transform_t *d_transforms, const int t_count, uint32_t seed, uint32_t *hit_count, uint32_t *color_sum) {
+__global__ void render_orbit(const transform_t *d_transforms, const int t_count, uint32_t seed, uint32_t *hit_count, uint32_t *color_sum, float x_min, float y_min, float scale) {
     // evolve the orbit of a single point, 1 thread
-    // the kernel
-
-    // global thread index
-    // int thread_id = blockIdx.x * blockDim.x + threadIdx.x;
 
     // get weights for each transform
     float weights[MAX_T];
@@ -160,8 +236,8 @@ __global__ void render_orbit(const transform_t *d_transforms, const int t_count,
         if (i < WARMUP_ITERS) continue;
 
         // convert point on continuous plane to discrete histogram bin
-        int col = (int)floorf((p.x - X_MIN) * X_SCALE);
-        int row = (int)floorf((p.y - Y_MIN) * Y_SCALE);
+        int col = (int)floorf((p.x - x_min) * scale);
+        int row = (int)floorf((p.y - y_min) * scale);
 
         // atomically update histogram grids if point is in bounds
         if ((col >= 0 && col < HIST_LEN) && (row >= 0 && row < HIST_LEN)) {
@@ -178,9 +254,15 @@ void render_fractal(const transform_t *d_transforms, uint32_t seed, uint32_t *hi
     uint32_t* d_hit_count;
     uint32_t* d_color_sum;
 
-    // allocate space for grids on gpu
+    // initialize pilot render plane
+    float* d_xs;
+    float* d_ys;
+
+    // allocate space for grids on gpu, space for a block of pilot orbits
     if (cudaMalloc(&d_hit_count, HIST_BINS * sizeof(uint32_t)) != cudaSuccess ||
-        cudaMalloc(&d_color_sum, HIST_BINS * sizeof(uint32_t))    != cudaSuccess) {
+        cudaMalloc(&d_color_sum, HIST_BINS * sizeof(uint32_t)) != cudaSuccess ||
+        cudaMalloc(&d_xs, PROBE_POINTS * sizeof(float)) != cudaSuccess ||
+        cudaMalloc(&d_ys, PROBE_POINTS * sizeof(float)) != cudaSuccess ||) {
         fprintf(stderr, "cudaMalloc failed\n");
         exit(1);
     }
@@ -188,10 +270,34 @@ void render_fractal(const transform_t *d_transforms, uint32_t seed, uint32_t *hi
     // zero grids on gpu
     cudaMemset(d_hit_count, 0, HIST_BINS * sizeof(uint32_t));
     cudaMemset(d_color_sum, 0, HIST_BINS * sizeof(uint32_t));
+    cudaMemset(d_xs, 0, PROBE_POINTS * sizeof(float));
+    cudaMemset(d_ys, 0, PROBE_POINTS * sizeof(float));
 
+    // launch probe fractal render kernel to search for state space attractors
+    dim3 block(THREADS_PER_BLOCK);
+    render_probe<<<1, block>>(d_transforms, t_count, seed, d_xs, d_ys);
+
+    cudaError_t err = cudaGetLastError();
+    if (err == cudaSuccess) err = cudaDeviceSynchronize();
+    if (err != cudaSuccess) {
+        fprintf(stderr, "kernel failed: %s\n", cudaGetErrorString(err));
+        exit(1);
+    }
+
+    // copy probe point coordinates back to host (cpu) and set window
+    if (cudaMemcpy(xs, d_xs, PROBE_POINTS * sizeof(float), cudaMemcpyDeviceToHost) != cudaSuccess
+        || cudaMemcpy(ys, d_ys, PROBE_POINTS * sizeof(float), cudaMemcpyDeviceToHost) != cudaSuccess) {
+        fprintf(stderr, "Failed to copy probe point coordinates from the GPU\n");
+        exit(1);
+    }
+
+    float x_min, y_min, scale;
+    set_window(xs, ys, x_min, y_min, scale);
+
+    // launch full-fractal render kernel
     dim3 block(THREADS_PER_BLOCK);
     dim3 grid(BLOCK_COUNT);
-    render_orbit<<<grid, block>>>(d_transforms, t_count, seed, d_hit_count, d_color_sum);
+    render_orbit<<<grid, block>>>(d_transforms, t_count, seed, d_hit_count, d_color_sum, x_min, y_min, scale);
 
     cudaError_t err = cudaGetLastError();
     if (err == cudaSuccess) err = cudaDeviceSynchronize();
@@ -209,6 +315,8 @@ void render_fractal(const transform_t *d_transforms, uint32_t seed, uint32_t *hi
 
     cudaFree(d_hit_count);
     cudaFree(d_color_sum);
+    cudaFree(d_xs);
+    cudaFree(d_ys);
 }
 
 
