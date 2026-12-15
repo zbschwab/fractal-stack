@@ -1,5 +1,6 @@
 // credit: https://github.com/termbox/termbox2 (mit license)
 //         https://github.com/git-bruh/termbox-widgets/README.md (mit license)
+//         https://github.com/sanko/termbox2.c/blob/master/demos/player.c
 
 #define TB_IMPL
 #define TB_OPT_ATTR_W 32  // enables truecolor
@@ -9,6 +10,10 @@
 
 #define TAB_WIDTH 12
 #define N_TABS 3
+// which characters each kind of field takes
+#define NAME_CHARS "abcdefghijklmnopqrstuvwxyz0123456789-_"
+#define NUMBER_CHARS "0123456789.-"
+#define HEX_CHARS "0123456789abcdefABCDEF"
 
 char* tab_labels[N_TABS] = { "general", "colors", "render" };
 
@@ -20,14 +25,14 @@ enum render_fields { WEIGHT, COLOR, X1, X2, X3, Y1, Y2, Y3, VARIATION };
 
 // for color config
 typedef struct layer {
-    float weight;
+    char weight[8];
     char c1[7];
     char c2[7];
 } layer_t;
 
 // for render config
 typedef struct transform_row {
-    float cells[8];
+    char cells[8][8];
     char variation[16];
 } transform_row_t;
 
@@ -68,14 +73,14 @@ void draw_colors(char* background, layer_t* layers, int n_layers, int current_ro
         int y = 6 + i;
         bool on_row = (i == current_row);
         tb_printf(0, y, TB_DEFAULT, TB_DEFAULT, "%d", i + 1);
-        tb_printf(8, y, highlight(on_row && current_field == C_WEIGHT), TB_DEFAULT, "%.2f", layers[i].weight);
-        draw_color_block(17, y, highlight(on_row && current_field == C1), layers[i].c1);
+        tb_printf(8, y, highlight(on_row && current_field == C_WEIGHT), TB_DEFAULT, "%-5s", layers[i].weight);        draw_color_block(17, y, highlight(on_row && current_field == C1), layers[i].c1);
         draw_color_block(32, y, highlight(on_row && current_field == C2), layers[i].c2);
     }
 }
 
 // render tab view - one row per transform
 void draw_render(transform_row_t* rows, int n_rows, int current_row, int current_field) {
+    tb_print(0, 10, TB_DIM, TB_DEFAULT, "press space to change the variation");
     char* headers[9] = { "weight", "color", "x1", "x2", "x3", "y1", "y2", "y3", "variation" };
     for (int i = 0; i < 9; i++) {
         tb_print(5 + i * 8, 3, TB_BOLD, TB_DEFAULT, headers[i]);
@@ -86,8 +91,7 @@ void draw_render(transform_row_t* rows, int n_rows, int current_row, int current
         bool on_row = (i == current_row);
         tb_printf(0, y, TB_DEFAULT, TB_DEFAULT, "T%d", i + 1);
         for (int j = 0; j < 8; j++) {
-            tb_printf(5 + j * 8, y, highlight(on_row && current_field == j), TB_DEFAULT, "%.2f", rows[i].cells[j]);
-        }
+            tb_printf(5 + j * 8, y, highlight(on_row && current_field == j), TB_DEFAULT, "%-5s", rows[i].cells[j]);        }
         tb_print(69, y, highlight(on_row && current_field == VARIATION), TB_DEFAULT, rows[i].variation);
     }
 }
@@ -123,8 +127,32 @@ void handle_click(int x, int y, int n_layers, int* tab, int* row, int* field) {
     }
 }
 
+
+
+// adds the typed character to the end of text, or removes the last one on backspace
+void edit_text(char* text, int size, char* allowed, struct tb_event* event) {
+    int len = strlen(text);
+    if (event->key == TB_KEY_BACKSPACE || event->key == TB_KEY_BACKSPACE2) {
+        if (len > 0) text[len - 1] = '\0';
+    } else if (event->ch != 0 && strchr(allowed, event->ch) && len < size - 1) {
+        text[len] = event->ch;
+        text[len + 1] = '\0';
+    }
+}
+
+// switches to the next variation in the list
+void next_variation(char* variation) {
+    char* names[4] = { "linear", "sinusoidal", "spherical", "swirl" };
+    for (int i = 0; i < 4; i++) {
+        if (strcmp(variation, names[i]) == 0) {
+            strcpy(variation, names[(i + 1) % 4]);
+            return;
+        }
+    }
+}
+
 // opens the config menu
-// credit: https://github.com/git-bruh/termbox-widgets/README.md (mit license)
+// adapted from https://github.com/sanko/termbox2.c/blob/master/demos/player.c (mit license)
 int setup_configs(void) {
     struct tb_event event;
     int current_tab = TAB_GENERAL;
@@ -136,16 +164,18 @@ int setup_configs(void) {
     // default values from color-config2 and render-config2
     char bg[7] = "000000";
     layer_t layers[5] = {
-        { 0.3, "f0a202", "d95d39" },
-        { 0.5, "0e1428", "455959" },
-        { 0.2, "7b9e89", "ffffff" },
+        { "0.3", "f0a202", "d95d39" },
+        { "0.5", "0e1428", "455959" },
+        { "0.2", "7b9e89", "ffffff" },
+        { "0.3", "34a8eb", "ebc334" },
+        { "0.3", "ebc334", "34a8eb" },
     };
     transform_row_t rows[5] = {
-        { { 0.1,  0.5, 1,   0,   0,    0,   0.3,  1   }, "linear" },
-        { { 0.3,  0.6, 0.3, 0.3, 0.4,  0,   0.5,  0   }, "sinusoidal" },
-        { { 0.45, 0.1, 0.7, 0.3, 0.1,  0.2, 0,    0   }, "sinusoidal" },
-        { { 0.15, 0.3, 0.2, 0.2, 0,    0.1, 0,    0.3 }, "spherical" },
-        { { 0.2,  0.4, 0.3, 0.2, 0.15, 0.2, 0.25, 0.1 }, "swirl" },
+        { { "0.1",  "0.5", "1",   "0",   "0",    "0",   "0.3",  "1"   }, "linear" },
+        { { "0.3",  "0.6", "0.3", "0.3", "0.4",  "0",   "0.5",  "0"   }, "sinusoidal" },
+        { { "0.45", "0.1", "0.7", "0.3", "0.1",  "0.2", "0",    "0"   }, "sinusoidal" },
+        { { "0.15", "0.3", "0.2", "0.2", "0",    "0.1", "0",    "0.3" }, "spherical" },
+        { { "0.2",  "0.4", "0.3", "0.2", "0.15", "0.2", "0.25", "0.1" }, "swirl" },
     };
 
     tb_init();
@@ -171,7 +201,9 @@ int setup_configs(void) {
         }
         
         tb_print(0, 0, TB_BOLD, TB_DEFAULT, "fractal-stack config menu");
+        tb_print(0, 2, TB_DIM, TB_DEFAULT, "left/right or click to switch tabs   click fields to edit   esc: quit");
         tb_present();
+        //adapted from https://github.com/git-bruh/termbox-widgets
         // now, wait for keyboard or input
         tb_poll_event(&event);
         switch (event.type) {
@@ -192,6 +224,25 @@ int setup_configs(void) {
                     current_row = 0;
                     current_field = 0;
                 }
+                // type into the selected field
+                if (current_tab == TAB_GENERAL) {
+                    if (current_field == NAME) edit_text(name, 48, NAME_CHARS, &event);
+                    if (current_field == LAYERS && event.ch >= '1' && event.ch <= '5') n_layers = event.ch - '0';
+                }
+
+                if (current_tab == TAB_COLORS) {
+                    layer_t* layer = &layers[current_row];
+                    if (current_field == BG) edit_text(bg, 7, HEX_CHARS, &event);
+                    if (current_field == C_WEIGHT) edit_text(layer->weight, 8, NUMBER_CHARS, &event);
+                    if (current_field == C1) edit_text(layer->c1, 7, HEX_CHARS, &event);
+                    if (current_field == C2) edit_text(layer->c2, 7, HEX_CHARS, &event);
+                }
+
+                if (current_tab == TAB_RENDER) {
+                    transform_row_t* row = &rows[current_row];
+                    if (current_field < VARIATION) edit_text(row->cells[current_field], 8, NUMBER_CHARS, &event);
+                    if (current_field == VARIATION && event.ch == ' ') next_variation(row->variation);
+                }
 
                 break;
             case TB_EVENT_MOUSE:
@@ -208,4 +259,3 @@ int setup_configs(void) {
     tb_shutdown();
     return 0;
 }
-
