@@ -45,8 +45,15 @@ int setup_configs(void) {
         tb_poll_event(&event);
         // handle input (tab switching, config changing, quitting)
         if (event.key == TB_KEY_ESC) break;
-        if (event.key == TB_KEY_ARROW_LEFT) current_tab--;
-        if (event.key == TB_KEY_ARROW_RIGHT) current_tab++;
+        if (event.key == TB_KEY_ARROW_LEFT) {
+            current_tab--;
+            if (current_tab < 0) current_tab = N_TABS - 1;
+        }
+        
+        if (event.key == TB_KEY_ARROW_RIGHT) {
+            current_tab++;
+            if (current_tab > N_TABS - 1) current_tab = 0;
+        }
     }
 
     tb_shutdown();
