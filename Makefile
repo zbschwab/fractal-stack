@@ -3,7 +3,7 @@ CFLAGS := -g -G -lpng
 
 TARGET := fractal-stack
 SOURCES := main.c compute.cu colorize.c util.c
-HEADERS := colorize.h util.h
+HEADERS := colorize.h compute.h util.h
 
 all: $(TARGET)
 
