@@ -3,6 +3,7 @@
 #define TB_OPT_ATTR_W 32  // enables truecolor
 #include "termbox2.h"
 #include "init.h"
+#include <stdbool.h>
 
 #define TAB_WIDTH 12
 #define N_TABS 3
@@ -27,12 +28,14 @@ void draw_tabs(int tab) {
 // opens the config menu
 int setup_configs(void) {
     struct tb_event event;
-    // var for the current tab
+    int current_tab = TAB_GENERAL;
     tb_init();
     // mouse clicks
+    
 
-    // loop start
+    while (true) {
         // draw tabs
+        draw_tabs(current_tab);
         // draw current tab's contents
         
         tb_print(0, 0, TB_BOLD, TB_DEFAULT, "fractal-stack config menu");
@@ -41,9 +44,11 @@ int setup_configs(void) {
 
         tb_poll_event(&event);
         // handle input (tab switching, config changing, quitting)
-        // if (event.key == TB_KEY_ESC) break;
-    // loop end
-    
+        if (event.key == TB_KEY_ESC) break;
+        if (event.key == TB_KEY_ARROW_LEFT) current_tab--;
+        if (event.key == TB_KEY_ARROW_RIGHT) current_tab++;
+    }
+
     tb_shutdown();
     return 0;
 }
