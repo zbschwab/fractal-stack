@@ -2,16 +2,49 @@
 #define TB_IMPL
 #define TB_OPT_ATTR_W 32  // enables truecolor
 #include "termbox2.h"
-
 #include "init.h"
 
+#define TAB_WIDTH 12
+#define N_TABS 3
+
+// one clickable tab per config + general for building the ./f-s command
+enum tabs { 
+    TAB_GENERAL, 
+    TAB_COLORS, 
+    TAB_RENDER 
+};
+
+char* tab_labels[N_TABS] = { "general", "colors", "render" };
+
+// the row of tabs at the top, the open one is highlighted
+void draw_tabs(int tab) {
+    for (int i = 0; i < N_TABS; i++) {
+        uint32_t foreground = TB_DEFAULT;
+        if (i == tab) foreground = TB_REVERSE;
+        tb_print(i * TAB_WIDTH, 1, foreground, TB_DEFAULT, tab_labels[i]);
+    }
+}
 // opens the config menu
 int setup_configs(void) {
     struct tb_event event;
+    // var for the current tab
     tb_init();
-    tb_print(0, 0, TB_BOLD, TB_DEFAULT, "fractal-stack config menu");
-    tb_present();
-    tb_poll_event(&event);
+    // mouse clicks
+
+    // loop start
+        // draw tabs
+        // draw current tab's contents
+        
+        tb_print(0, 0, TB_BOLD, TB_DEFAULT, "fractal-stack config menu");
+        tb_present();
+        // wait for input
+
+        tb_poll_event(&event);
+        // handle input (tab switching, config changing, quitting)
+        // if (event.key == TB_KEY_ESC) break;
+    // loop end
+    
     tb_shutdown();
     return 0;
 }
+
