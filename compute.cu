@@ -22,7 +22,7 @@
 
 #define HIST_LEN 2048                // histogram side length
 #define HIST_BINS (HIST_LEN * HIST_LEN)  // # of bins in each histogram
-#define PROBE_POINTS (THREADS_PER_BLOCK * PROBE_ITER_MAX);
+#define PROBE_POINTS (THREADS_PER_BLOCK * PROBE_ITER_MAX)
 
 // viewing window dimensions (which part of the phase plane is covered by the histogram)
 #define X_MIN (-2.0f)
@@ -156,7 +156,7 @@ __global__ void render_probe(const transform_t *d_transforms, const int t_count,
         if (i < WARMUP_ITERS) continue;
 
         // store point on continuous plane
-        int k = threadIdx.x * PROBE_ITERS + (i - WARMUP_ITERS);
+        int k = threadIdx.x * PROBE_ITER_MAX + (i - WARMUP_ITERS);
         xs[k] = p.x;
         ys[k] = p.y;
     }
@@ -182,9 +182,9 @@ void set_window(float *xs, float *ys, float *x_min, float *y_min, float *scale) 
     // calculate window (square, centered, 5% pading)
     float range = 1.05 * fmax(frac_x_max - frac_x_min, frac_y_max - frac_y_min);  // add some padding to capture fractal whisps
     if (range <= 0) { range = 1.0f; }  // attractor collapsed to point
-    x_min = 0.5f * (x_lo + x_hi - range);
-    y_min = 0.5f * (y_lo + y_hi - range);
-    scale = HIST_LEN / range;
+    *x_min = 0.5f * (frac_x_min + frac_x_max - range);
+    *y_min = 0.5f * (frac_y_min + frac_y_max - range);
+    *scale = HIST_LEN / range;
     
 }
 
@@ -255,6 +255,8 @@ void render_fractal(const transform_t *d_transforms, uint32_t seed, uint32_t *hi
     uint32_t* d_color_sum;
 
     // initialize pilot render plane
+    float* xs = (float*)malloc(PROBE_POINTS * sizeof(float));
+    float* ys = (float*)malloc(PROBE_POINTS * sizeof(float));
     float* d_xs;
     float* d_ys;
 
@@ -262,7 +264,7 @@ void render_fractal(const transform_t *d_transforms, uint32_t seed, uint32_t *hi
     if (cudaMalloc(&d_hit_count, HIST_BINS * sizeof(uint32_t)) != cudaSuccess ||
         cudaMalloc(&d_color_sum, HIST_BINS * sizeof(uint32_t)) != cudaSuccess ||
         cudaMalloc(&d_xs, PROBE_POINTS * sizeof(float)) != cudaSuccess ||
-        cudaMalloc(&d_ys, PROBE_POINTS * sizeof(float)) != cudaSuccess ||) {
+        cudaMalloc(&d_ys, PROBE_POINTS * sizeof(float)) != cudaSuccess) {
         fprintf(stderr, "cudaMalloc failed\n");
         exit(1);
     }
@@ -275,7 +277,7 @@ void render_fractal(const transform_t *d_transforms, uint32_t seed, uint32_t *hi
 
     // launch probe fractal render kernel to search for state space attractors
     dim3 block(THREADS_PER_BLOCK);
-    render_probe<<<1, block>>(d_transforms, t_count, seed, d_xs, d_ys);
+    render_probe<<<1, block>>>(d_transforms, t_count, seed, d_xs, d_ys);
 
     cudaError_t err = cudaGetLastError();
     if (err == cudaSuccess) err = cudaDeviceSynchronize();
@@ -292,14 +294,13 @@ void render_fractal(const transform_t *d_transforms, uint32_t seed, uint32_t *hi
     }
 
     float x_min, y_min, scale;
-    set_window(xs, ys, x_min, y_min, scale);
+    set_window(xs, ys, &x_min, &y_min, &scale);
 
     // launch full-fractal render kernel
-    dim3 block(THREADS_PER_BLOCK);
     dim3 grid(BLOCK_COUNT);
     render_orbit<<<grid, block>>>(d_transforms, t_count, seed, d_hit_count, d_color_sum, x_min, y_min, scale);
 
-    cudaError_t err = cudaGetLastError();
+    err = cudaGetLastError();
     if (err == cudaSuccess) err = cudaDeviceSynchronize();
     if (err != cudaSuccess) {
         fprintf(stderr, "kernel failed: %s\n", cudaGetErrorString(err));
