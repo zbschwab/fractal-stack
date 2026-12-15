@@ -174,12 +174,13 @@ void set_window(float *xs, float *ys, float *x_min, float *y_min, float *scale) 
     qsort(xs, PROBE_POINTS, sizeof(float), cmp_float);
     qsort(ys, PROBE_POINTS, sizeof(float), cmp_float);
 
+    // outlier threshold: 0.5%
     float frac_x_min = xs[PROBE_POINTS/200];  // index 0.5% of the way into arr
     float frac_x_max = xs[PROBE_POINTS - 1 - PROBE_POINTS/200];  // index 95.5% of the way into arr
     float frac_y_min = ys[PROBE_POINTS/200];  
     float frac_y_max = ys[PROBE_POINTS - 1 - PROBE_POINTS/200];
 
-    // calculate window (square, centered, 5% pading)
+    // calculate window (square, centered, 5% padding). no padding = 1.0 multiplier.
     float range = 1.05 * fmax(frac_x_max - frac_x_min, frac_y_max - frac_y_min);  // add some padding to capture fractal whisps
     if (range <= 0) { range = 1.0f; }  // attractor collapsed to point
     *x_min = 0.5f * (frac_x_min + frac_x_max - range);
