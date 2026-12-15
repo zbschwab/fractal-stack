@@ -100,6 +100,28 @@ void draw_tabs(int tab) {
         tb_print(i * TAB_WIDTH, 1, fg, TB_DEFAULT, tab_labels[i]);
     }
 }
+// credit: https://github.com/git-bruh/termbox-widgets/README.md (mit license)
+// figures out which tab or table cell got clicked
+void handle_click(int x, int y, int n_layers, int* tab, int* row, int* field) {
+    if (y == 1 && x < N_TABS * TAB_WIDTH) {
+        *tab = x / TAB_WIDTH;
+        *row = 0;
+        *field = 0;
+    } else if (*tab == TAB_GENERAL && (y == 3 || y == 4)) {
+        *field = y - 3;
+    } else if (*tab == TAB_COLORS && y == 3) {
+        *field = BG;
+    } else if (*tab == TAB_COLORS && y >= 6 && y < 6 + n_layers) {
+        *row = y - 6;
+        *field = C_WEIGHT;
+        if (x >= 17) *field = C1;
+        if (x >= 32) *field = C2;
+    } else if (*tab == TAB_RENDER && y >= 4 && y < 9) {
+        *row = y - 4;
+        *field = (x - 5) / 8;
+        if (*field > VARIATION) *field = VARIATION;
+    }
+}
 
 // opens the config menu
 // credit: https://github.com/git-bruh/termbox-widgets/README.md (mit license)
@@ -129,7 +151,7 @@ int setup_configs(void) {
     tb_init();
     tb_set_output_mode(TB_OUTPUT_TRUECOLOR);
     // mouse clicks
-    
+    tb_set_input_mode(TB_INPUT_ESC | TB_INPUT_MOUSE);
 
     while (true) {
         tb_clear();
@@ -150,22 +172,39 @@ int setup_configs(void) {
         
         tb_print(0, 0, TB_BOLD, TB_DEFAULT, "fractal-stack config menu");
         tb_present();
-        // wait for input
-
+        // now, wait for keyboard or input
         tb_poll_event(&event);
-        // handle input (tab switching, config changing, quitting)
-        if (event.key == TB_KEY_ESC) break;
-        if (event.key == TB_KEY_ARROW_LEFT) {
-            current_tab--;
-            if (current_tab < 0) current_tab = N_TABS - 1;
-        }
-        
-        if (event.key == TB_KEY_ARROW_RIGHT) {
-            current_tab++;
-            if (current_tab > N_TABS - 1) current_tab = 0;
+        switch (event.type) {
+            case TB_EVENT_KEY:
+                if (event.key == TB_KEY_ESC || event.key == TB_KEY_CTRL_C)
+                    goto done;
+
+                if (event.key == TB_KEY_ARROW_LEFT) {
+                    current_tab--;
+                    if (current_tab < 0) current_tab = N_TABS - 1;
+                    current_row = 0;
+                    current_field = 0;
+                }
+
+                if (event.key == TB_KEY_ARROW_RIGHT) {
+                    current_tab++;
+                    if (current_tab > N_TABS - 1) current_tab = 0;
+                    current_row = 0;
+                    current_field = 0;
+                }
+
+                break;
+            case TB_EVENT_MOUSE:
+                if (event.key == TB_KEY_MOUSE_LEFT) {
+                    handle_click(event.x, event.y, n_layers, &current_tab, &current_row, &current_field);
+                }
+
+                break;
         }
     }
 
+    done:
+    // make sure to shutdown
     tb_shutdown();
     return 0;
 }
