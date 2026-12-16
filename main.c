@@ -70,11 +70,14 @@ int check_input(int argc, char** argv, args_t* out) {
 
     error:
         printf("\nUsage:\n"
+               "   ./fractal-stack config\n"
                "   ./fractal-stack <out.png> <color-config.txt> -r <N>\n"
                "   ./fractal-stack <out.png> <color-config.txt> -w <dmap-stem> <N> <render-config.txt>\n\n"
-               "   -r    load <N> previously rendered dmaps and colorize\n"
-               "   -w    render <N> layers (1-%d) to <dmap-stem>-1.dmap..<dmap-stem>-<N>.dmap, then colorize\n"
-               "         (note: these dmap filenames should match those in <color-config.txt>)\n\n", MAX_LAYERS);
+               "   config  open the menu to try out settings and build a -w command\n"
+               "           (note: doesn't save yet, edit the files in color-configs/ and render-configs/ by hand)\n"
+               "   -r      load <N> previously rendered dmaps and colorize\n"
+               "   -w      render <N> layers (1-%d) to <dmap-stem>-1.dmap..<dmap-stem>-<N>.dmap, then colorize\n"
+               "           (note: these dmap filenames should match those in <color-config.txt>)\n\n", MAX_LAYERS);
         return INPUT_ERR;
 }
 
