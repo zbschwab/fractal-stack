@@ -257,5 +257,8 @@ int setup_configs(void) {
     done:
     // make sure to shutdown
     tb_shutdown();
+    // print the updated -w command on quit (can't select the text with the mouse bc of termbox mouse ctrl)
+    printf("\nTo render, run:\n   ./fractal-stack %s.png %s.txt -w %s %d %s.txt\n\n",
+           name, name, name, n_layers, name);
     return 0;
 }
