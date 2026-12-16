@@ -150,6 +150,51 @@ void next_variation(char* variation) {
         }
     }
 }
+// writes color-configs/<name>.txt in the format read_color_config expects
+void save_color_config(char* name, char* bg, layer_t* layers, int n_layers) {
+    char path[128];
+    snprintf(path, sizeof(path), "color-configs/%s.txt", name);
+    FILE* fp = fopen(path, "w");
+    if (fp == NULL) { perror(path); return; }
+
+    fprintf(fp, "FRACTAL COLOR CONFIG\n\n");
+    fprintf(fp, "background: #%s\n\n", bg);
+    fprintf(fp, "|   layers   | weight |    c1     |    c2     |\n");
+    fprintf(fp, "|------------|--------|-----------|-----------|\n");
+    for (int i = 0; i < n_layers; i++) {
+        fprintf(fp, "|  %s-%d.dmap |  %s  | #%s | #%s |\n", name, i + 1, layers[i].weight, layers[i].c1, layers[i].c2);
+    }
+
+    fclose(fp);
+    printf("Saved %s\n", path);
+}
+
+// writes render-configs/<name>.txt in the format read_render_config expects
+void save_render_config(char* name, transform_row_t* rows, int n_rows) {
+    char path[128];
+    snprintf(path, sizeof(path), "render-configs/%s.txt", name);
+    FILE* fp = fopen(path, "w");
+    if (fp == NULL) { perror(path); return; }
+
+    fprintf(fp, "FRACTAL RENDER CONFIG\n\n");
+    fprintf(fp, "| transforms | weight | color | x1 | x2 | x3 | y1 | y2 | y3 |\n");
+    fprintf(fp, "|------------|--------|-------|----|----|----|----|----|----|\n");
+    for (int i = 0; i < n_rows; i++) {
+        fprintf(fp, "|     T%d     |", i + 1);
+        for (int j = 0; j < 8; j++) {
+            fprintf(fp, " %s |", rows[i].cells[j]);
+        }
+        fprintf(fp, "\n");
+    }
+
+    fprintf(fp, "\ntransforms:\n");
+    for (int i = 0; i < n_rows; i++) {
+        fprintf(fp, "    T%d  affine --> %s\n", i + 1, rows[i].variation);
+    }
+
+    fclose(fp);
+    printf("saved %s\n", path);
+}
 
 // opens the config menu
 // adapted from https://github.com/sanko/termbox2.c/blob/master/demos/player.c (mit license)
@@ -160,6 +205,7 @@ int setup_configs(void) {
     int n_layers = 3;
     int current_field = 0;
     int current_row = 0;
+    bool save = false;  // true = enter/return key pressed
 
     // default values from color-config2 and render-config2
     char bg[7] = "000000";
@@ -201,8 +247,7 @@ int setup_configs(void) {
         }
         
         tb_print(0, 0, TB_BOLD, TB_DEFAULT, "fractal-stack config menu");
-        tb_print(0, 2, TB_DIM, TB_DEFAULT, "left/right or click to switch tabs   click fields to edit   esc: quit");
-        tb_present();
+        tb_print(0, 2, TB_DIM, TB_DEFAULT, "left/right or click to switch tabs   click fields to edit   enter/return: save   esc: quit");        tb_present();
         //adapted from https://github.com/git-bruh/termbox-widgets
         // now, wait for keyboard or input
         tb_poll_event(&event);
@@ -210,6 +255,11 @@ int setup_configs(void) {
             case TB_EVENT_KEY:
                 if (event.key == TB_KEY_ESC || event.key == TB_KEY_CTRL_C)
                     goto done;
+
+                if (event.key == TB_KEY_ENTER) {
+                    save = true;
+                    goto done;
+                }
 
                 if (event.key == TB_KEY_ARROW_LEFT) {
                     current_tab--;
@@ -257,8 +307,13 @@ int setup_configs(void) {
     done:
     // make sure to shutdown
     tb_shutdown();
-    // print the updated -w command on quit (can't select the text with the mouse bc of termbox mouse ctrl)
-    printf("\nTo render, run:\n   ./fractal-stack %s.png %s.txt -w %s %d %s.txt\n\n",
-           name, name, name, n_layers, name);
+
+    if (save) {
+        save_color_config(name, bg, layers, n_layers);
+        save_render_config(name, rows, 5);
+        // print the updated -w command (can't select the text with the mouse bc of termbox mouse ctrl)
+        printf("\nTo render, run:\n   ./fractal-stack %s.png %s.txt -w %s %d %s.txt\n\n",
+               name, name, name, n_layers, name);
+    }
     return 0;
 }
