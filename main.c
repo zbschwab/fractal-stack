@@ -9,6 +9,7 @@
 #include "compute.h"
 #include "colorize.h"
 #include "util.h"
+#include "init.h"
 
 #define DMAP_SUFFIX_LEN 8  // "-N.dmap" + '\0'
 
@@ -78,6 +79,8 @@ int check_input(int argc, char** argv, args_t* out) {
 }
 
 int main(int argc, char** argv) {
+    // run "./fractal-stack config" to open the config menu
+    if (argc == 2 && strcmp(argv[1], "config") == 0) { exit(setup_configs()); }
     args_t args = {0};
     int render_mode = check_input(argc, argv, &args);
     if (render_mode == INPUT_ERR) { exit(1); }
