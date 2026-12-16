@@ -58,9 +58,9 @@ void draw_general(char* name, int n_layers, int current_field) {
 
     tb_printf(0, 3, name_color, TB_DEFAULT, "name:    %s", name);
     tb_printf(0, 4, layers_color, TB_DEFAULT, "layers:  %d", n_layers);
-    tb_printf(0, 6, TB_DEFAULT, TB_DEFAULT, 
-              "./fractal-stack %s.png %s.txt -w %s %d %s.txt",
-              name, name, name, n_layers, name);
+    tb_printf(0, 6, TB_DEFAULT, TB_DEFAULT, "preview (prints to terminal on save):\n");
+    tb_printf(0, 7, TB_DEFAULT, TB_DEFAULT, 
+        "    ./fractal-stack %s.png %s.txt -w %s %d %s.txt", name, name, name, n_layers, name);
 }
 
 // colors tab view - background, weight, c1, c2
@@ -166,7 +166,6 @@ void save_color_config(char* name, char* bg, layer_t* layers, int n_layers) {
     }
 
     fclose(fp);
-    printf("Saved %s\n", path);
 }
 
 // writes render-configs/<name>.txt in the format read_render_config expects
@@ -205,7 +204,8 @@ int setup_configs(void) {
     int n_layers = 3;
     int current_field = 0;
     int current_row = 0;
-    bool save = false;  // true = enter/return key pressed
+    bool save = false;  // true = saves the config files on exit
+    bool field_saved = false;  // true = prints "change saved" in menu
 
     // default values from color-config2 and render-config2
     char bg[7] = "000000";
@@ -247,16 +247,24 @@ int setup_configs(void) {
         }
         
         tb_print(0, 0, TB_BOLD, TB_DEFAULT, "fractal-stack config menu");
-        tb_print(0, 2, TB_DIM, TB_DEFAULT, "left/right or click to switch tabs   click fields to edit   enter/return: save   esc: quit");        tb_present();
+        tb_print(0, 2, TB_DIM, TB_DEFAULT, "left/right or click to switch tabs | click fields to edit | enter: save field | ctrl+S: save + quit menu | esc: quit menu");
+        if (field_saved) tb_print(0, 12, TB_GREEN, TB_DEFAULT, "your edit has been saved.");
+        tb_present();
         //adapted from https://github.com/git-bruh/termbox-widgets
         // now, wait for keyboard or input
-        tb_poll_event(&event);
+        tb_peek_event(&event, field_saved ? 2000 : -1);  // 2 second timeout
+        field_saved = false;
         switch (event.type) {
             case TB_EVENT_KEY:
-                if (event.key == TB_KEY_ESC || event.key == TB_KEY_CTRL_C)
+                if (event.key == TB_KEY_ESC || event.key == TB_KEY_CTRL_C) {
                     goto done;
+                }
 
                 if (event.key == TB_KEY_ENTER) {
+                    field_saved = true;
+                }
+
+                if (event.key == TB_KEY_CTRL_S) {
                     save = true;
                     goto done;
                 }
@@ -311,6 +319,9 @@ int setup_configs(void) {
     if (save) {
         save_color_config(name, bg, layers, n_layers);
         save_render_config(name, rows, 5);
+        printf("your config files have been saved:\n");
+        printf("   color-configs/%s.txt\n", name);
+        printf("   render-configs/%s.txt\n", name);
         // print the updated -w command (can't select the text with the mouse bc of termbox mouse ctrl)
         printf("\nTo render, run:\n   ./fractal-stack %s.png %s.txt -w %s %d %s.txt\n\n",
                name, name, name, n_layers, name);
