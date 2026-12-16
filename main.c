@@ -71,6 +71,8 @@ int check_input(int argc, char** argv, args_t* out) {
     error:
         printf("\nUsage:\n"
                "   ./fractal-stack config\n"
+               "   ./fractal-stack <out.png> <color-config.txt> -r <N>\n"
+               "   ./fractal-stack <out.png> <color-config.txt> -w <dmap-stem> <N> <render-config.txt>\n\n"
                "   config  open the menu to make new color and render configs, then get the -w command to render them\n"
                "   -r      load <N> previously rendered dmaps and colorize\n"
                "   -w      render <N> layers (1-%d) to <dmap-stem>-1.dmap..<dmap-stem>-<N>.dmap, then colorize\n"
