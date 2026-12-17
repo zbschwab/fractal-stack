@@ -19,7 +19,7 @@ typedef struct args {
     char dmap_stem[MAX_PATH_LEN];
     int n_layers;
     char color_cfg[MAX_PATH_LEN];
-    char render_cfg[MAX_PATH_LEN];
+    char render_cfg[MAX_LAYERS][MAX_PATH_LEN]; //one per layer
 } args_t;
 
 typedef struct dmap {

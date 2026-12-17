@@ -9,6 +9,7 @@
 #include "compute.h"
 #include "colorize.h"
 #include "util.h"
+#include "menu.h"
 
 #define DMAP_SUFFIX_LEN 8  // "-N.dmap" + '\0'
 
@@ -16,7 +17,7 @@ enum { INPUT_ERR, INPUT_READ, INPUT_WRITE };
 
 // check input for safety and expand path names
 int check_input(int argc, char** argv, args_t* out) {
-    if (argc != 5 && argc != 7) { goto error; }  // length of either full read or write call
+    if (argc < 5) { goto error; }  // (changed to check only min length, see lines 41 and 102) length of either full read or write call
     char* ext;
     int n;
 
@@ -37,7 +38,7 @@ int check_input(int argc, char** argv, args_t* out) {
 
     // argv[3] --> {-r | -w}
     int is_read = (argc == 5) && (strcmp(argv[3], "-r") == 0);
-    int is_write = (argc == 7) && (strcmp(argv[3], "-w") == 0);
+    int is_write = (argc >= 7) && (strcmp(argv[3], "-w") == 0); // min args for -w is 7
     if (!is_read && !is_write) { goto error; }
 
     // check layer count, for -r argv[4] --> N, -w argv[5] --> N
@@ -57,27 +58,34 @@ int check_input(int argc, char** argv, args_t* out) {
     snprintf(out->dmap_stem, MAX_PATH_LEN, "%s", argv[4]);
     // if (n < 1 || n >= MAX_PATH_LEN - DMAP_SUFFIX_LEN) { goto error; }
 
-    // argv[6] --> render-configs/*.txt
-    ext = strrchr(argv[6], '.');
-    if ((ext == NULL || strcmp(ext, ".txt") != 0) 
-        || strchr(argv[6], '/') != NULL) { goto error; }
-    n = snprintf(out->render_cfg, MAX_PATH_LEN, "render-configs/%s", argv[6]);
-    if (n < 1 || n >= MAX_PATH_LEN) { goto error; }
+    // argv[6] and up --> render-configs/*.txt (now one per layer)
+    if (argc != 6 + n_layers) { goto error; } 
+    for (int i = 0; i < n_layers; i++) { // same code, now in loop for each indiv. layer
+        ext = strrchr(argv[6 + i], '.');
+        if ((ext == NULL || strcmp(ext, ".txt") != 0) 
+            || strchr(argv[6 + i], '/') != NULL) { goto error; }
+        n = snprintf(out->render_cfg[i], MAX_PATH_LEN, "render-configs/%s", argv[6 + i]);
+        if (n < 1 || n >= MAX_PATH_LEN) { goto error; }
+    }
 
     return INPUT_WRITE;
 
 
     error:
         printf("\nUsage:\n"
+               "   ./fractal-stack config\n"
                "   ./fractal-stack <out.png> <color-config.txt> -r <N>\n"
-               "   ./fractal-stack <out.png> <color-config.txt> -w <dmap-stem> <N> <render-config.txt>\n\n"
-               "   -r    load <N> previously rendered dmaps and colorize\n"
-               "   -w    render <N> layers (1-%d) to <dmap-stem>-1.dmap..<dmap-stem>-<N>.dmap, then colorize\n"
-               "         (note: these dmap filenames should match those in <color-config.txt>)\n\n", MAX_LAYERS);
+               "   ./fractal-stack <out.png> <color-config.txt> -w <dmap-stem> <N> <render-config-1.txt> ... <render-config-N.txt>\n\n"
+               "   config  open the menu to make new color and render configs, then get the -w command to render them\n"
+               "   -r      load <N> previously rendered dmaps and colorize\n"
+               "   -w      render <N> layers (1-%d) to <dmap-stem>-1.dmap..<dmap-stem>-<N>.dmap, then colorize\n"
+               "           (note: these dmap filenames should match those in <color-config.txt>)\n\n", MAX_LAYERS);
         return INPUT_ERR;
 }
 
 int main(int argc, char** argv) {
+    // run "./fractal-stack config" to open the config menu
+    if (argc == 2 && strcmp(argv[1], "config") == 0) { exit(setup_configs()); }
     args_t args = {0};
     int render_mode = check_input(argc, argv, &args);
     if (render_mode == INPUT_ERR) { exit(1); }
@@ -91,7 +99,7 @@ int main(int argc, char** argv) {
                 printf("dmap path too long\n");
                 exit(1);
             }
-            if (compute_fractal(args.render_cfg, dmap) != 0) { exit(1); }  // out.render_cfg
+            if (compute_fractal(args.render_cfg[i], dmap) != 0) { exit(1); }  // out.render_cfg
         }
     }
 

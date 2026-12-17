@@ -138,6 +138,7 @@ int colorize_layer(palette_t palette, rgb_t* rgb_buf) {
 
     // init background color struct
     rgb_t* pixel;
+    rgb_t black = {0, 0, 0};
     for (size_t i = 0; i < pixels; i++) {
         N = dmap.hit_count[i];
         S = dmap.color_sum[i];
@@ -146,7 +147,7 @@ int colorize_layer(palette_t palette, rgb_t* rgb_buf) {
 
         // if N = 0, write the background color
         if (N == 0) {
-            *pixel = palette.bkgd;
+            *pixel = blend(black, palette.bkgd, palette.weight);
             continue;
         }
         
@@ -159,8 +160,8 @@ int colorize_layer(palette_t palette, rgb_t* rgb_buf) {
         // brightness: alpha = log(1 + N) / log(1 + N_max)
         float hist_log_max = log(1.0 + N_max);
         float hist_log = log(1.0 + N);
-        float alpha = palette.weight * (hist_log / hist_log_max);  // weighted alpha
-        *pixel = blend(palette.bkgd, C, alpha);
+        float alpha = (hist_log / hist_log_max);
+        *pixel = blend(black, blend(palette.bkgd, C, alpha), palette.weight);
     }
     free(dmap.hit_count);
     free(dmap.color_sum);
@@ -201,6 +202,19 @@ int colorize_fractal(const char* color_cfg, const char* img_path, const int n_la
     if (layers_found != n_layers) {
         fprintf(stderr, "%s: expected %d valid layers, got %d.\n", color_cfg, n_layers, layers_found);
         return 1;
+    }
+
+    // normalize weights over all layers so image uses full opacity range
+    float total_weight = 0;
+    for (int i = 0; i < n_layers; i++) {
+        total_weight += palettes[i].weight;
+    }
+    if (total_weight <= 0) {
+        printf("layer weights in this color-config sum to 0.\n");
+        return 1;
+    }
+    for (int i = 0; i < n_layers; i++) {
+        palettes[i].weight /= total_weight;
     }
 
     // we're just going to assume that all dmaps have the same dimensions. i mean, it's not like we gave you a way to change them
