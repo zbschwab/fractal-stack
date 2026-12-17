@@ -5,7 +5,7 @@
 #define TB_IMPL
 #define TB_OPT_ATTR_W 32  // enables truecolor
 #include "termbox2.h"
-#include "init.h"
+#include "menu.h"
 #include <stdbool.h>
 
 #define TAB_WIDTH 12
@@ -60,7 +60,7 @@ void draw_general(char* name, int n_layers, int current_field) {
     tb_printf(0, 4, layers_color, TB_DEFAULT, "layers:  %d", n_layers);
     tb_printf(0, 6, TB_DEFAULT, TB_DEFAULT, "preview (prints to terminal on save):\n");
     tb_printf(0, 7, TB_DEFAULT, TB_DEFAULT, 
-        "    ./fractal-stack %s.png %s.txt -w %s %d %s.txt", name, name, name, n_layers, name);
+        "    ./fractal-stack %s.png %s.txt -w %s %d %s-1.txt ...", name, name, name, n_layers, name);
 }
 
 // colors tab view - background, weight, c1, c2
@@ -79,15 +79,19 @@ void draw_colors(char* background, layer_t* layers, int n_layers, int current_ro
 }
 
 // render tab view - one row per transform
-void draw_render(transform_row_t* rows, int n_rows, int current_row, int current_field) {
+void draw_render(transform_row_t* rows, int n_rows, int current_row, int current_field, int n_layers, int layer) {
+    // adds one nested tab for each layer
+    for (int i = 0; i < n_layers; i++) {
+        tb_printf(i * 8, 3, highlight(i == layer), TB_DEFAULT, "layer %d", i + 1);
+    }
     tb_print(0, 10, TB_DIM, TB_DEFAULT, "press space to change the variation");
     char* headers[9] = { "weight", "color", "x1", "x2", "x3", "y1", "y2", "y3", "variation" };
     for (int i = 0; i < 9; i++) {
-        tb_print(5 + i * 8, 3, TB_BOLD, TB_DEFAULT, headers[i]);
+        tb_print(5 + i * 8, 4, TB_BOLD, TB_DEFAULT, headers[i]);
     }
 
     for (int i = 0; i < n_rows; i++) {
-        int y = 4 + i;
+        int y = 5 + i;
         bool on_row = (i == current_row);
         tb_printf(0, y, TB_DEFAULT, TB_DEFAULT, "T%d", i + 1);
         for (int j = 0; j < 8; j++) {
@@ -106,7 +110,7 @@ void draw_tabs(int tab) {
 }
 // credit: https://github.com/git-bruh/termbox-widgets/README.md (mit license)
 // figures out which tab or table cell got clicked
-void handle_click(int x, int y, int n_layers, int* tab, int* row, int* field) {
+void handle_click(int x, int y, int n_layers, int* tab, int* row, int* field, int* layer) {
     if (y == 1 && x < N_TABS * TAB_WIDTH) {
         *tab = x / TAB_WIDTH;
         *row = 0;
@@ -120,8 +124,10 @@ void handle_click(int x, int y, int n_layers, int* tab, int* row, int* field) {
         *field = C_WEIGHT;
         if (x >= 17) *field = C1;
         if (x >= 32) *field = C2;
-    } else if (*tab == TAB_RENDER && y >= 4 && y < 9) {
-        *row = y - 4;
+    } else if (*tab == TAB_RENDER && y == 3 && x / 8 < n_layers) {
+        *layer = x / 8;
+    } else if (*tab == TAB_RENDER && y >= 5 && y < 10) {
+        *row = y - 5;
         *field = (x - 5) / 8;
         if (*field > VARIATION) *field = VARIATION;
     }
@@ -192,7 +198,6 @@ void save_render_config(char* name, transform_row_t* rows, int n_rows) {
     }
 
     fclose(fp);
-    printf("saved %s\n", path);
 }
 
 // opens the config menu
@@ -204,6 +209,7 @@ int setup_configs(void) {
     int n_layers = 3;
     int current_field = 0;
     int current_row = 0;
+    int layer = 0; // which layer the render tab is showing
     bool save = false;  // true = saves the config files on exit
     bool field_saved = false;  // true = prints "change saved" in menu
 
@@ -216,14 +222,18 @@ int setup_configs(void) {
         { "0.3", "34a8eb", "ebc334" },
         { "0.3", "ebc334", "34a8eb" },
     };
-    transform_row_t rows[5] = {
+    transform_row_t rows[5][5] = { { // now with limit of 5 possible layers
         { { "0.1",  "0.5", "1",   "0",   "0",    "0",   "0.3",  "1"   }, "linear" },
         { { "0.3",  "0.6", "0.3", "0.3", "0.4",  "0",   "0.5",  "0"   }, "sinusoidal" },
         { { "0.45", "0.1", "0.7", "0.3", "0.1",  "0.2", "0",    "0"   }, "sinusoidal" },
         { { "0.15", "0.3", "0.2", "0.2", "0",    "0.1", "0",    "0.3" }, "spherical" },
         { { "0.2",  "0.4", "0.3", "0.2", "0.15", "0.2", "0.25", "0.1" }, "swirl" },
-    };
-
+    } };
+    
+    // copy the default transforms to each layer
+    for (int i = 1; i < 5; i++) {
+        memcpy(rows[i], rows[0], sizeof(rows[0]));
+    }
     tb_init();
     tb_set_output_mode(TB_OUTPUT_TRUECOLOR);
     // mouse clicks
@@ -242,7 +252,7 @@ int setup_configs(void) {
                 draw_colors(bg, layers, n_layers, current_row, current_field);
                 break;
             case TAB_RENDER:
-                draw_render(rows, 5, current_row, current_field);
+                draw_render(rows[layer], 5, current_row, current_field, n_layers, layer);
                 break;
         }
         
@@ -285,7 +295,10 @@ int setup_configs(void) {
                 // type into the selected field
                 if (current_tab == TAB_GENERAL) {
                     if (current_field == NAME) edit_text(name, 48, NAME_CHARS, &event);
-                    if (current_field == LAYERS && event.ch >= '1' && event.ch <= '5') n_layers = event.ch - '0';
+                    if (current_field == LAYERS && event.ch >= '1' && event.ch <= '5') {
+                        n_layers = event.ch - '0';
+                        layer = 0;
+                    }
                 }
 
                 if (current_tab == TAB_COLORS) {
@@ -297,15 +310,21 @@ int setup_configs(void) {
                 }
 
                 if (current_tab == TAB_RENDER) {
-                    transform_row_t* row = &rows[current_row];
-                    if (current_field < VARIATION) edit_text(row->cells[current_field], 8, NUMBER_CHARS, &event);
-                    if (current_field == VARIATION && event.ch == ' ') next_variation(row->variation);
+                    transform_row_t* row = &rows[layer][current_row];
+
+                    if (current_field < VARIATION) {
+                        edit_text(row->cells[current_field], 8, NUMBER_CHARS, &event);
+                    }
+                    
+                    if (current_field == VARIATION && event.ch == ' ') {
+                        next_variation(row->variation);
+                    }
                 }
 
                 break;
             case TB_EVENT_MOUSE:
                 if (event.key == TB_KEY_MOUSE_LEFT) {
-                    handle_click(event.x, event.y, n_layers, &current_tab, &current_row, &current_field);
+                    handle_click(event.x, event.y, n_layers, &current_tab, &current_row, &current_field, &layer);
                 }
 
                 break;
@@ -318,13 +337,20 @@ int setup_configs(void) {
 
     if (save) {
         save_color_config(name, bg, layers, n_layers);
-        save_render_config(name, rows, 5);
+        for (int i = 0; i < n_layers; i++) {
+            char layer_name[64];
+            snprintf(layer_name, sizeof(layer_name), "%s-%d", name, i + 1);
+            save_render_config(layer_name, rows[i], 5);
+        }
         printf("your config files have been saved:\n");
         printf("   color-configs/%s.txt\n", name);
-        printf("   render-configs/%s.txt\n", name);
+        for (int i = 0; i < n_layers; i++) {
+            printf("   render-configs/%s-%d.txt\n", name, i + 1);
+        }
         // print the updated -w command (can't select the text with the mouse bc of termbox mouse ctrl)
-        printf("\nTo render, run:\n   ./fractal-stack %s.png %s.txt -w %s %d %s.txt\n\n",
-               name, name, name, n_layers, name);
+        printf("\nTo render, run:\n   ./fractal-stack %s.png %s.txt -w %s %d", name, name, name, n_layers);
+        for (int i = 0; i < n_layers; i++) printf(" %s-%d.txt", name, i + 1);
+        printf("\n\n");
     }
     return 0;
 }
