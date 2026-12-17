@@ -17,7 +17,7 @@ enum { INPUT_ERR, INPUT_READ, INPUT_WRITE };
 
 // check input for safety and expand path names
 int check_input(int argc, char** argv, args_t* out) {
-    if (argc < 5) { goto error; }  // length of either full read or write call
+    if (argc < 5) { goto error; }  // (changed to check only min length, see lines 41 and 102) length of either full read or write call
     char* ext;
     int n;
 
@@ -38,7 +38,7 @@ int check_input(int argc, char** argv, args_t* out) {
 
     // argv[3] --> {-r | -w}
     int is_read = (argc == 5) && (strcmp(argv[3], "-r") == 0);
-    int is_write = (argc >= 7) && (strcmp(argv[3], "-w") == 0);
+    int is_write = (argc >= 7) && (strcmp(argv[3], "-w") == 0); // min args for -w is 7
     if (!is_read && !is_write) { goto error; }
 
     // check layer count, for -r argv[4] --> N, -w argv[5] --> N
