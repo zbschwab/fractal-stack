@@ -9,7 +9,7 @@
 #include "compute.h"
 #include "colorize.h"
 #include "util.h"
-#include "init.h"
+#include "menu.h"
 
 #define DMAP_SUFFIX_LEN 8  // "-N.dmap" + '\0'
 
