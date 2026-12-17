@@ -6,23 +6,6 @@
 #include "colorize.h"
 #include "util.h"
 
-/**
- * 
- * Read in the .dmap √
-Find $N_{max}$ (one pass over hit_count)
- * Allocate an RGB buffer ($w \times h \times 3$ bytes) √
-For each pixel (if $N = 0$, write the background color):
-color index: $\bar{c} = S / (255N)$
-color: blend your two gradient colors, $C = (1-\bar{c})\,C_0 + \bar{c}\,C_1$
-brightness: $\alpha = \log(1+N) / \log(1+N_{max})$
-output: $\alpha C + (1-\alpha)\,C_{bg}$
- * Write the buffer to PNG √
- * Free everything √
-
-N --> N_max --> alpha ---+
-                         +--> RGB buffer --> PNG
-S, N --> c_bar --> C ----+
- */
 
 typedef struct rgb {
     uint8_t r;
@@ -68,7 +51,7 @@ int read_color_config(const char* filename, int n_layers) {
     char line[128];
     char hex_str[7];  // 6-char hex + '\0'
 
-    // read global background color (TEMP)
+    // read in background color this image's layers
     rgb_t bkgd = {0, 0, 0};
     while (fgets(line, sizeof(line), fp)) {
         if (sscanf(line, "background: #%6[0-9a-fA-F]", hex_str) == 1 &&
@@ -112,13 +95,16 @@ int read_color_config(const char* filename, int n_layers) {
     return n;
 }
 
-/* for each pixel (if N = 0, write the background color)
-    * color index: c_bar = S / (255 * N)
-    * color: blend the two gradient colors, C = (1 - c_bar) * C_0 + c_bar * C_1
-    * brightness: alpha = log(1 + N) / log(1 + N_max)
-    * output: alpha * C + (1 - alpha) * C_bg
-    */
-// credit: https://speice.io/2024/11/playing-with-fire-log-density/
+/**
+ * colorizes one fractal layer from its density map (.dmap).
+ * per pixel: avg. color S/N gives a position on the c1-c2 color gradient,
+ *            N sets opacity (log-scaled so lightly-hit details stay visible)
+ * \param palette  color gradient endpoints c1/c2, background color, layer weight,
+ *                 path to .dmap
+ * \param rgb_buf  output buffer, one rgb_t per pixel
+ * 
+ * credit: https://speice.io/2024/11/playing-with-fire-log-density/
+ */
 int colorize_layer(palette_t palette, rgb_t* rgb_buf) {
     // read in .dmap associated with this colorization palette
     dmap_t dmap;
@@ -130,18 +116,18 @@ int colorize_layer(palette_t palette, rgb_t* rgb_buf) {
     uint32_t N_max = 0;
 
     for (size_t i = 0; i < pixels; i++) {
-        if (dmap.hit_count[i] > N_max) N_max = dmap.hit_count[i];
+        if (dmap.N[i] > N_max) N_max = dmap.N[i];
     }
 
-    uint32_t N = 0;
-    uint32_t S = 0;
+    uint32_t N = 0;  // hit count array
+    uint32_t S = 0;  // color sum array
 
     // init background color struct
     rgb_t* pixel;
     rgb_t black = {0, 0, 0};
     for (size_t i = 0; i < pixels; i++) {
-        N = dmap.hit_count[i];
-        S = dmap.color_sum[i];
+        N = dmap.N[i];
+        S = dmap.S[i];
         
         pixel = &rgb_buf[i];
 
@@ -154,7 +140,7 @@ int colorize_layer(palette_t palette, rgb_t* rgb_buf) {
         // color index
         float c_bar = (float)S / (255 * N);
         // color: blend the two gradient colors 
-        // C = (1 - c_bar) * C_0 + c_bar * C_1 -> (calc moved to blend fn)
+        // C = (1 - c_bar) * C_0 + c_bar * C_1 -> (calculated in blend())
         rgb_t C = blend(palette.c1, palette.c2, c_bar);
 
         // brightness: alpha = log(1 + N) / log(1 + N_max)
@@ -163,11 +149,18 @@ int colorize_layer(palette_t palette, rgb_t* rgb_buf) {
         float alpha = (hist_log / hist_log_max);
         *pixel = blend(black, blend(palette.bkgd, C, alpha), palette.weight);
     }
-    free(dmap.hit_count);
-    free(dmap.color_sum);
+
+    free(dmap.N);
+    free(dmap.S);
     return 0;
 }
 
+/**
+ * superpose layer onto the existing composition by adding to the cumulative rgb buffer.
+ * 
+ * \param rgb_acc    cumulative rgb_t buffer
+ * \param rgb_layer  rgb_t buffer for layer to be added
+ */
 void superpose_layers(rgb_t* rgb_acc, rgb_t* rgb_layer, size_t sz) {
     for (size_t i = 0; i < sz; i++) {
         int r = rgb_acc[i].r + rgb_layer[i].r;
@@ -182,14 +175,10 @@ void superpose_layers(rgb_t* rgb_acc, rgb_t* rgb_layer, size_t sz) {
 }
 
 /**
- * combine layers:
- * - read in color-config
- * - find N_max of each dmap
- * - allocate layer and accumulated rgb buffers (2)
- * - fill layer buffer, add w_k * rgb_k to acc buffer
- * - 
+ * entry point for colorizing fractals.
+ * combine fractal layers: read in color-config --> norm layer weights so img uses full alpha range
+ *                          --> add layer's color buffer to cumulative buffer
  */
-
 int colorize_fractal(const char* color_cfg, const char* img_path, const int n_layers) {
 
     if (n_layers < 1 || n_layers > MAX_LAYERS) {
@@ -247,8 +236,8 @@ int colorize_fractal(const char* color_cfg, const char* img_path, const int n_la
 
     free(rgb_buf);
     free(rgb_acc);
-    free(dmap.hit_count);
-    free(dmap.color_sum);
+    free(dmap.N);
+    free(dmap.S);
 
     return 0;
 }

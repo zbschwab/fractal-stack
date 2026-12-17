@@ -7,8 +7,8 @@
 
 #define DMAP_VERSION 1
 
-// saves one layer (the hit_count and color_sum grids) to a .dmap file
-int write_dmap(const char* path, uint32_t width, uint32_t height, const uint32_t* hit_count, const uint32_t* color_sum) {
+// saves one layer (the hit_count N and color_sum S grids) to a .dmap file
+int write_dmap(const char* path, uint32_t width, uint32_t height, const uint32_t* N, const uint32_t* S) {
     if (width == 0 || height == 0) {
         fprintf(stderr, "%s: bad dimensions\n", path);
         return -1;
@@ -28,11 +28,11 @@ int write_dmap(const char* path, uint32_t width, uint32_t height, const uint32_t
     f_header[1] = width;
     f_header[2] = height;
 
-    // file signature, f_header, hit_count, color_sum
+    // file signature, f_header, N, S
     int failed = (fwrite("DMAP", 1, 4, f) != 4  // if all cases pass, failed = 0
         || fwrite(f_header, sizeof(uint32_t), 3, f) != 3
-        || fwrite(hit_count, sizeof(uint32_t), pixels, f) != pixels
-        || fwrite(color_sum, sizeof(uint32_t), pixels, f) != pixels);
+        || fwrite(N, sizeof(uint32_t), pixels, f) != pixels
+        || fwrite(S, sizeof(uint32_t), pixels, f) != pixels);
 
     if (fclose(f) != 0) { failed = 1; }
 
@@ -55,8 +55,8 @@ int read_dmap(const char* path, dmap_t* dmap) {
     // init dmap struct fields to be read in
     dmap->width = 0;
     dmap->height = 0;
-    dmap->hit_count = NULL;
-    dmap->color_sum = NULL;
+    dmap->N = NULL;
+    dmap->S = NULL;
     
     // skip over the file signature
     char f_signature[4];
@@ -70,13 +70,13 @@ int read_dmap(const char* path, dmap_t* dmap) {
     size_t pixels = f_header[1];
     pixels = f_header[2] * pixels;
 
-    // malloc hit_count and color_sum
-    dmap->hit_count = (uint32_t*)malloc(pixels * sizeof(uint32_t));
-    dmap->color_sum = (uint32_t*)malloc(pixels * sizeof(uint32_t));
+    // malloc N and S grids
+    dmap->N = (uint32_t*)malloc(pixels * sizeof(uint32_t));
+    dmap->S = (uint32_t*)malloc(pixels * sizeof(uint32_t));
 
-    // read in hit_count and color_sum
-    fread(dmap->hit_count, sizeof(uint32_t), pixels, f);
-    fread(dmap->color_sum, sizeof(uint32_t), pixels, f);
+    // read in N and S
+    fread(dmap->N, sizeof(uint32_t), pixels, f);
+    fread(dmap->S, sizeof(uint32_t), pixels, f);
     // set the dimensions
     dmap->width = f_header[1];
     dmap->height = f_header[2];

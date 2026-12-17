@@ -25,11 +25,11 @@ typedef struct args {
 typedef struct dmap {
     uint32_t width;
     uint32_t height;
-    uint32_t* hit_count;
-    uint32_t* color_sum;
+    uint32_t* N;  // hit count histogram
+    uint32_t* S;  // color_sum histogram
 } dmap_t;
 
-int write_dmap(const char* path, uint32_t width, uint32_t height, const uint32_t* hit_count, const uint32_t* color_sum);
+int write_dmap(const char* path, uint32_t width, uint32_t height, const uint32_t* N, const uint32_t* S);
 
 int read_dmap(const char* path, dmap_t* dmap);
 

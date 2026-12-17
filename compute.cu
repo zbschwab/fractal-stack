@@ -13,36 +13,33 @@
 // input restrictions
 #define MAX_T 8  // max # of transforms that can be randomly selected from
 
-#define BLOCK_COUNT 256        // # of blocks, B
-#define THREADS_PER_BLOCK 256  // # of threads per block, M
+// GPU config & render settings
+#define BLOCK_COUNT 256                  // # of blocks, B
+#define THREADS_PER_BLOCK 256            // # of threads per block, M
 #define ORBIT_COUNT (BLOCK_COUNT * THREADS_PER_BLOCK)   // note: independent of phase space size
-#define ITER_MAX 6400          // # of steps each point takes
+#define ITER_MAX 6400                    // # of steps each point takes
 #define PROBE_ITER_MAX (ITER_MAX / 100)  // # of iters the initial probing render takes
-#define WARMUP_ITERS 20        // discard first n steps to give points time to settle near attractors
+#define PROBE_POINTS (THREADS_PER_BLOCK * PROBE_ITER_MAX)  // # of probe points launched
+#define WARMUP_ITERS 20                  // discard first n steps to give points time to settle near attractors
 
-#define HIST_LEN 2048                // histogram side length
+#define HIST_LEN 2048                    // histogram side length
 #define HIST_BINS (HIST_LEN * HIST_LEN)  // # of bins in each histogram
-#define PROBE_POINTS (THREADS_PER_BLOCK * PROBE_ITER_MAX)
-
-// viewing window dimensions (which part of the phase plane is covered by the histogram)
-#define X_MIN (-2.0f)
-#define X_MAX (2.0f)
-#define Y_MIN (-2.0f)
-#define Y_MAX (2.0f)
-
-#define X_SCALE (HIST_LEN / (X_MAX - X_MIN))
-#define Y_SCALE (HIST_LEN / (Y_MAX - Y_MIN))
 
 /**
- * notes:
+ * notes on GPU params:
  * - threads/block in multiples of 32 b/c threads execute in batches of 32
  * - (hardware limit) max threads/block = 1024
  * - in MathLAN GPU (T1000) max of 896 threads execute an instr. per clock cycle (14 SMs x 62 cores)
  * 
- * - histogram is 2048x2048 px, (image is downsampled to 1024x1024 px) <-- not yet, maybe later
- * - we pick iteration count based on desired avg. hits per bin + 20 iters to burn at start so orbits start closer to their attractors
- * - est. iter_max = h*W*H/orbit_count = (100 * 2048 * 2048)/256^2
- * - note: w/ h=100, noise lvl = 1/sqrt(100) = 0.1 (via Poisson distribution)
+ * notes on calculating orbit params:
+ * - histogram is 2048x2048 px, (image could potentially be downsampled to 1024x1024 px later?)
+ * - pick desired avg. hitcount per bin
+ *  iter_max = h*W*H/orbit_count = (100 * 2048 * 2048)/256^2
+ *      - h      desired avg. hits per bin
+ *      - W, H   histogram width and height
+ * - currently, h=100, so noise = 1/sqrt(100) = 0.1 (via Poisson distribution)
+ * - +/- 1 std. dev=10 gives fairly grainy, smeared images b/c the signal:noise ratio is 10:1
+ * - if you have the compute, we recommend picking h=1000
  */
 
 enum {
@@ -68,6 +65,9 @@ typedef struct transform {
 transform_t transforms[MAX_T] = {0};
 int t_count = 0;
 
+/**
+ * evolve a point's orbit by applying the given transformation.
+ */
 __device__ point_t apply_transform(const transform_t* t, point_t p) {
     // apply affine map (x, y) --> (u, v)
     float u = t->coefs[0] * p.x + t->coefs[1] * p.y + t->coefs[2];   // x1*x + x2*y + x3
@@ -109,9 +109,11 @@ __device__ point_t apply_transform(const transform_t* t, point_t p) {
     return q;
 }
 
-// find window for fractal render by rendering some points for 10% of full-run iters and using point density to identify and center attractors
-// we store points on continuous plane and use them to set image window bounds instead of converting them to histogram bins (like render_orbit does)
-// credit: flam3_estimate_bounding_box() in flam3.c from flam3 project (the og fractal flame rendering program) @ https://github.com/scottdraves/flam3/blob/master/flam3.c
+/**
+ * test run to probe state space for attractors. 
+ * find window for fractal render by rendering some points for 10% of full-run iters, then use point density to identify and center attractors
+ * credit: flam3_estimate_bounding_box() in flam3.c from flam3 project (the og fractal flame rendering program) @ https://github.com/scottdraves/flam3/blob/master/flam3.c
+ */
 __global__ void render_probe(const transform_t *d_transforms, const int t_count, uint32_t seed, float *xs, float *ys) {
     // get weights for each transform
     float weights[MAX_T];
@@ -135,13 +137,11 @@ __global__ void render_probe(const transform_t *d_transforms, const int t_count,
         xorshift_state ^= xorshift_state >> 17;
         xorshift_state ^= xorshift_state << 5;
 
-        // randomly select a (weighted) transformation
-        // uint32_t has 32 bits of precision, float only holds 24, so preserve value by 
-        // dropping least-signficant 8 bits and normalizing to [0,1)
+        // uint32_t has 32 bits of precision, float only holds 24, so preserve value by dropping least-signficant 8 bits and normalizing to [0,1)
         float rand = (xorshift_state >> 8) * (1.0f / 16777216.0f);
         rand = rand * total_weight;  // norm to weight sum
 
-        // randomly select a transformation
+        // randomly select a weighted transformation
         float remaining = total_weight;
         int j;
         for (j = 0; j < t_count-1; j++) {
@@ -169,6 +169,9 @@ int cmp_float(const void* a, const void* b) {
     return (x > y) - (x < y);
 }
 
+/**
+ * use probe test run to calculate the render window size and center it on the strongest attractor
+ */
 void set_window(float *xs, float *ys, float *x_min, float *y_min, float *scale) {
     // sort coordinate arrays and get 0.5%-95.5% range of fractal (to ignore outliers)
     qsort(xs, PROBE_POINTS, sizeof(float), cmp_float);
@@ -186,14 +189,18 @@ void set_window(float *xs, float *ys, float *x_min, float *y_min, float *scale) 
     *x_min = 0.5f * (frac_x_min + frac_x_max - range);
     *y_min = 0.5f * (frac_y_min + frac_y_max - range);
     *scale = HIST_LEN / range;
-    
 }
 
-// credit for xorshift PRNG algorithm: https://www.alanzucconi.com/2026/08/15/xorshift-generators/#3-marsaglias-xorshift
-// credit for idea to use marsaglia's xorshift in this content (but incorrect implementation): https://github.com/tripplyons/cuda-fractal-renderer/blob/main/src/cuda_fractal_renderer/kernel.cu
-__global__ void render_orbit(const transform_t *d_transforms, const int t_count, uint32_t seed, uint32_t *hit_count, uint32_t *color_sum, float x_min, float y_min, float scale) {
-    // evolve the orbit of a single point, 1 thread
-
+/**
+ * kernel; evolves the orbit of a single point (1 thread) and atomically updates N & S histograms.
+ * \param N  hit count grid: N[i] is the # of times any orbit has landed in cell i
+ * \param S  color sum grid: S[i] is the sum of colors contributed by every hit on cell i
+ *           S[i] / N[i] = avg. cell color
+ * 
+ * credit for xorshift PRNG algorithm: https://www.alanzucconi.com/2026/08/15/xorshift-generators/#3-marsaglias-xorshift
+ * credit for idea to use marsaglia's xorshift in this context (but is implemented incorrectly): https://github.com/tripplyons/cuda-fractal-renderer/blob/main/src/cuda_fractal_renderer/kernel.cu
+ */
+__global__ void render_orbit(const transform_t *d_transforms, const int t_count, uint32_t seed, uint32_t *N, uint32_t *S, float x_min, float y_min, float scale) {
     // get weights for each transform
     float weights[MAX_T];
     float total_weight = 0;
@@ -216,13 +223,11 @@ __global__ void render_orbit(const transform_t *d_transforms, const int t_count,
         xorshift_state ^= xorshift_state >> 17;
         xorshift_state ^= xorshift_state << 5;
 
-        // randomly select a (weighted) transformation
-        // uint32_t has 32 bits of precision, float only holds 24, so preserve value by 
-        // dropping least-signficant 8 bits and normalizing to [0,1)
+        // PRNG bitmasking as described in render_probe()
         float rand = (xorshift_state >> 8) * (1.0f / 16777216.0f);
         rand = rand * total_weight;  // norm to weight sum
 
-        // randomly select a transformation
+        // randomly select a weighted transformation
         float remaining = total_weight;
         int j;
         for (j = 0; j < t_count-1; j++) {
@@ -242,28 +247,29 @@ __global__ void render_orbit(const transform_t *d_transforms, const int t_count,
 
         // atomically update histogram grids if point is in bounds
         if ((col >= 0 && col < HIST_LEN) && (row >= 0 && row < HIST_LEN)) {
-            atomicAdd(&hit_count[row * HIST_LEN + col], 1);
-            atomicAdd(&color_sum[row * HIST_LEN + col], (uint32_t)(p.c * DMAP_COLOR_SCALE + 0.5f));
+            atomicAdd(&N[row * HIST_LEN + col], 1);
+            atomicAdd(&S[row * HIST_LEN + col], (uint32_t)(p.c * DMAP_COLOR_SCALE + 0.5f));
         }
     }
 }
 
-
-void render_fractal(const transform_t *d_transforms, uint32_t seed, uint32_t *hit_count, uint32_t *color_sum) {
-
+/**
+ * launch a test-run render to set the render window, then launch full fractal render
+ */
+void render_fractal(const transform_t *d_transforms, uint32_t seed, uint32_t *N, uint32_t *S) {
     // initialize hit count (N) and color sum (S) device (gpu) grids
-    uint32_t* d_hit_count;
-    uint32_t* d_color_sum;
+    uint32_t* d_N;
+    uint32_t* d_S;
 
-    // initialize pilot render plane
+    // initialize probe run render plane
     float* xs = (float*)malloc(PROBE_POINTS * sizeof(float));
     float* ys = (float*)malloc(PROBE_POINTS * sizeof(float));
     float* d_xs;
     float* d_ys;
 
-    // allocate space for grids on gpu, space for a block of pilot orbits
-    if (cudaMalloc(&d_hit_count, HIST_BINS * sizeof(uint32_t)) != cudaSuccess ||
-        cudaMalloc(&d_color_sum, HIST_BINS * sizeof(uint32_t)) != cudaSuccess ||
+    // allocate space for grids on gpu, space for a block of probe orbits
+    if (cudaMalloc(&d_N, HIST_BINS * sizeof(uint32_t)) != cudaSuccess ||
+        cudaMalloc(&d_S, HIST_BINS * sizeof(uint32_t)) != cudaSuccess ||
         cudaMalloc(&d_xs, PROBE_POINTS * sizeof(float)) != cudaSuccess ||
         cudaMalloc(&d_ys, PROBE_POINTS * sizeof(float)) != cudaSuccess) {
         fprintf(stderr, "cudaMalloc failed\n");
@@ -271,8 +277,8 @@ void render_fractal(const transform_t *d_transforms, uint32_t seed, uint32_t *hi
     }
 
     // zero grids on gpu
-    cudaMemset(d_hit_count, 0, HIST_BINS * sizeof(uint32_t));
-    cudaMemset(d_color_sum, 0, HIST_BINS * sizeof(uint32_t));
+    cudaMemset(d_N, 0, HIST_BINS * sizeof(uint32_t));
+    cudaMemset(d_S, 0, HIST_BINS * sizeof(uint32_t));
     cudaMemset(d_xs, 0, PROBE_POINTS * sizeof(float));
     cudaMemset(d_ys, 0, PROBE_POINTS * sizeof(float));
 
@@ -297,9 +303,9 @@ void render_fractal(const transform_t *d_transforms, uint32_t seed, uint32_t *hi
     float x_min, y_min, scale;
     set_window(xs, ys, &x_min, &y_min, &scale);
 
-    // launch full-fractal render kernel
+    // launch full fractal render kernel
     dim3 grid(BLOCK_COUNT);
-    render_orbit<<<grid, block>>>(d_transforms, t_count, seed, d_hit_count, d_color_sum, x_min, y_min, scale);
+    render_orbit<<<grid, block>>>(d_transforms, t_count, seed, d_N, d_S, x_min, y_min, scale);
 
     err = cudaGetLastError();
     if (err == cudaSuccess) err = cudaDeviceSynchronize();
@@ -309,20 +315,22 @@ void render_fractal(const transform_t *d_transforms, uint32_t seed, uint32_t *hi
     }
 
     // copy grids back to host (cpu)
-    if (cudaMemcpy(hit_count, d_hit_count, sizeof(uint32_t) * HIST_BINS, cudaMemcpyDeviceToHost) != cudaSuccess
-        || cudaMemcpy(color_sum, d_color_sum, sizeof(uint32_t) * HIST_BINS, cudaMemcpyDeviceToHost) != cudaSuccess) {
+    if (cudaMemcpy(N, d_N, sizeof(uint32_t) * HIST_BINS, cudaMemcpyDeviceToHost) != cudaSuccess
+        || cudaMemcpy(S, d_S, sizeof(uint32_t) * HIST_BINS, cudaMemcpyDeviceToHost) != cudaSuccess) {
         fprintf(stderr, "Failed to copy histogram grids from the GPU\n");
         exit(1);
     }
 
-    cudaFree(d_hit_count);
-    cudaFree(d_color_sum);
+    cudaFree(d_N);
+    cudaFree(d_S);
     cudaFree(d_xs);
     cudaFree(d_ys);
 }
 
-
-// updates global transforms arr + # of transforms (global int)
+/**
+ * read in and validate render-config file, then update the global transforms array and 
+ * the # of transforms to randomly select from (global int)
+ */
 int read_render_config(const char* filename) {
     // credit: sudoku lab starter code (written by Charlie Curtsinger) for input file reading
     // try to open render config input file
@@ -388,9 +396,11 @@ int read_render_config(const char* filename) {
     return 0;
 }
 
-
+/**
+ * entry point for rendering fractals.
+ * read in render-config --> generate PRNG seed --> render fractal on GPU --> write N and S histograms to .dmap
+ */
 int compute_fractal(const char* render_cfg, char* dmap_out) {
-
     if (read_render_config(render_cfg) != 0) {
         fprintf(stderr, "Failed to parse render config file %s in compute.cu.\n", render_cfg);
         perror(NULL);
@@ -408,16 +418,16 @@ int compute_fractal(const char* render_cfg, char* dmap_out) {
     // printf("%d", seed);  // TEMP
 
     // initialize hit count (N) and color sum (S) grids
-    uint32_t *hit_count = (uint32_t*)malloc(HIST_BINS * sizeof(uint32_t));
-    uint32_t *color_sum = (uint32_t*)malloc(HIST_BINS * sizeof(uint32_t));
+    uint32_t *N = (uint32_t*)malloc(HIST_BINS * sizeof(uint32_t));
+    uint32_t *S = (uint32_t*)malloc(HIST_BINS * sizeof(uint32_t));
 
-    render_fractal(d_transforms, seed, hit_count, color_sum);
+    render_fractal(d_transforms, seed, N, S);
 
     // write to .dmap
-    write_dmap(dmap_out, HIST_LEN, HIST_LEN, hit_count, color_sum);
+    write_dmap(dmap_out, HIST_LEN, HIST_LEN, N, S);
 
-    free(hit_count);
-    free(color_sum);
+    free(N);
+    free(S);
     
     return 0;
 }

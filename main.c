@@ -15,9 +15,11 @@
 
 enum { INPUT_ERR, INPUT_READ, INPUT_WRITE };
 
-// check input for safety and expand path names
+/**
+ * Check CLI input for safety and expand file pathnames to include the folders they're automatically sorted into.
+ */
 int check_input(int argc, char** argv, args_t* out) {
-    if (argc < 5) { goto error; }  // (changed to check only min length, see lines 41 and 102) length of either full read or write call
+    if (argc < 5) { goto error; }  // check for min # of args needed for read or write program function
     char* ext;
     int n;
 
@@ -70,7 +72,6 @@ int check_input(int argc, char** argv, args_t* out) {
 
     return INPUT_WRITE;
 
-
     error:
         printf("\nUsage:\n"
                "   ./fractal-stack config\n"
@@ -93,18 +94,19 @@ int main(int argc, char** argv) {
     // render N fractal layers
     if (render_mode == INPUT_WRITE) {
         for (int i = 0; i < args.n_layers; i++) {
+            // check .dmap filepath before calling compute_fractal()
             char dmap[MAX_PATH_LEN];
-            int len = snprintf(dmap, sizeof(dmap), "dmaps/%s-%d.dmap", args.dmap_stem, i+1);  // out.dmap_stem
+            int len = snprintf(dmap, sizeof(dmap), "dmaps/%s-%d.dmap", args.dmap_stem, i+1);
             if (len < 0 || len >= (int)sizeof(dmap)) {
                 printf("dmap path too long\n");
                 exit(1);
             }
-            if (compute_fractal(args.render_cfg[i], dmap) != 0) { exit(1); }  // out.render_cfg
+            if (compute_fractal(args.render_cfg[i], dmap) != 0) { exit(1); }
         }
     }
 
     // colorize fractal: read in just-rendered or previously rendered fractal and colorize
-    if (colorize_fractal(args.color_cfg, args.img, args.n_layers) != 0) { exit(1); }  // out.color_cfg, out.img, out.n_layers
+    if (colorize_fractal(args.color_cfg, args.img, args.n_layers) != 0) { exit(1); }
 
     exit(0);
 }
