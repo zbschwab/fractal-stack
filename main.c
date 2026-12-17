@@ -17,7 +17,7 @@ enum { INPUT_ERR, INPUT_READ, INPUT_WRITE };
 
 // check input for safety and expand path names
 int check_input(int argc, char** argv, args_t* out) {
-    if (argc != 5 && argc != 7) { goto error; }  // length of either full read or write call
+    if (argc < 5) { goto error; }  // length of either full read or write call
     char* ext;
     int n;
 
@@ -37,7 +37,7 @@ int check_input(int argc, char** argv, args_t* out) {
     if (n < 1 || n >= MAX_PATH_LEN) { goto error; }
 
     // argv[3] --> {-r | -w}
-    int is_read = (argc < 5) && (strcmp(argv[3], "-r") == 0);
+    int is_read = (argc == 5) && (strcmp(argv[3], "-r") == 0);
     int is_write = (argc >= 7) && (strcmp(argv[3], "-w") == 0);
     if (!is_read && !is_write) { goto error; }
 
@@ -99,7 +99,7 @@ int main(int argc, char** argv) {
                 printf("dmap path too long\n");
                 exit(1);
             }
-            if (compute_fractal(args.render_cfg, dmap) != 0) { exit(1); }  // out.render_cfg
+            if (compute_fractal(args.render_cfg[i], dmap) != 0) { exit(1); }  // out.render_cfg
         }
     }
 
