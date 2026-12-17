@@ -37,8 +37,8 @@ int check_input(int argc, char** argv, args_t* out) {
     if (n < 1 || n >= MAX_PATH_LEN) { goto error; }
 
     // argv[3] --> {-r | -w}
-    int is_read = (argc == 5) && (strcmp(argv[3], "-r") == 0);
-    int is_write = (argc == 7) && (strcmp(argv[3], "-w") == 0);
+    int is_read = (argc < 5) && (strcmp(argv[3], "-r") == 0);
+    int is_write = (argc >= 7) && (strcmp(argv[3], "-w") == 0);
     if (!is_read && !is_write) { goto error; }
 
     // check layer count, for -r argv[4] --> N, -w argv[5] --> N
@@ -58,12 +58,15 @@ int check_input(int argc, char** argv, args_t* out) {
     snprintf(out->dmap_stem, MAX_PATH_LEN, "%s", argv[4]);
     // if (n < 1 || n >= MAX_PATH_LEN - DMAP_SUFFIX_LEN) { goto error; }
 
-    // argv[6] --> render-configs/*.txt
-    ext = strrchr(argv[6], '.');
-    if ((ext == NULL || strcmp(ext, ".txt") != 0) 
-        || strchr(argv[6], '/') != NULL) { goto error; }
-    n = snprintf(out->render_cfg, MAX_PATH_LEN, "render-configs/%s", argv[6]);
-    if (n < 1 || n >= MAX_PATH_LEN) { goto error; }
+    // argv[6] and up --> render-configs/*.txt (now one per layer)
+    if (argc != 6 + n_layers) { goto error; } 
+    for (int i = 0; i < n_layers; i++) { // same code, now in loop for each indiv. layer
+        ext = strrchr(argv[6 + i], '.');
+        if ((ext == NULL || strcmp(ext, ".txt") != 0) 
+            || strchr(argv[6 + i], '/') != NULL) { goto error; }
+        n = snprintf(out->render_cfg[i], MAX_PATH_LEN, "render-configs/%s", argv[6 + i]);
+        if (n < 1 || n >= MAX_PATH_LEN) { goto error; }
+    }
 
     return INPUT_WRITE;
 
@@ -72,7 +75,7 @@ int check_input(int argc, char** argv, args_t* out) {
         printf("\nUsage:\n"
                "   ./fractal-stack config\n"
                "   ./fractal-stack <out.png> <color-config.txt> -r <N>\n"
-               "   ./fractal-stack <out.png> <color-config.txt> -w <dmap-stem> <N> <render-config.txt>\n\n"
+               "   ./fractal-stack <out.png> <color-config.txt> -w <dmap-stem> <N> <render-config-1.txt> ... <render-config-N.txt>\n\n"
                "   config  open the menu to make new color and render configs, then get the -w command to render them\n"
                "   -r      load <N> previously rendered dmaps and colorize\n"
                "   -w      render <N> layers (1-%d) to <dmap-stem>-1.dmap..<dmap-stem>-<N>.dmap, then colorize\n"
