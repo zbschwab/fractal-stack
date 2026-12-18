@@ -6,6 +6,7 @@
 #define TB_OPT_ATTR_W 32  // enables truecolor
 #include "termbox2.h"
 #include "menu.h"
+#include "util.h"
 #include <stdbool.h>
 
 #define TAB_WIDTH 12
@@ -28,6 +29,7 @@ typedef struct layer {
     char weight[8];
     char c1[7];
     char c2[7];
+    char dmap[64];  // dmap name from an opened color config (empty = <name>-N.dmap)
 } layer_t;
 
 // for render config
@@ -168,7 +170,10 @@ void save_color_config(char* name, char* bg, layer_t* layers, int n_layers) {
     fprintf(fp, "|   layers   | weight |    c1     |    c2     |\n");
     fprintf(fp, "|------------|--------|-----------|-----------|\n");
     for (int i = 0; i < n_layers; i++) {
-        fprintf(fp, "|  %s-%d.dmap |  %s  | #%s | #%s |\n", name, i + 1, layers[i].weight, layers[i].c1, layers[i].c2);
+        char dmap[64];
+        if (layers[i].dmap[0]) snprintf(dmap, sizeof(dmap), "%s", layers[i].dmap);
+        else snprintf(dmap, sizeof(dmap), "%s-%d.dmap", name, i + 1);
+        fprintf(fp, "|  %s |  %s  | #%s | #%s |\n", dmap, layers[i].weight, layers[i].c1, layers[i].c2);
     }
 
     fclose(fp);
@@ -200,9 +205,144 @@ void save_render_config(char* name, transform_row_t* rows, int n_rows) {
     fclose(fp);
 }
 
-// opens the config menu
+// ./fractal-stack config <cfg.txt>, loads existing file's values into menu
+int open_config(char* fname, char* name, char* bg, layer_t* layers, int* n_layers, transform_row_t* rows) {
+    // try open config file
+    char path[128] = "";
+    snprintf(path, sizeof(path), "color-configs/%s", fname); // backwards, i know...
+    FILE* fp = fopen(path, "r");
+    if (fp == NULL) {
+        snprintf(path, sizeof(path), "render-configs/%s", fname);
+        fp = fopen(path, "r");
+    }
+
+    if (fp == NULL) {
+        fprintf(stderr, "Failed to open config file %s.\n", fname);
+        perror(fname);
+        return -1;
+    }
+
+    // read title line to tell which kind of config it is
+    char line[128] = "";
+    fgets(line, sizeof(line), fp);
+    int tab = -1;
+
+    // title is FRACTAL COLOR CONFIG so parse as color cfg
+    if (strncmp(line, "FRACTAL COLOR CONFIG", 20) == 0) {
+        tab = TAB_COLORS;
+
+        // read bg color
+        char hex[7]; // 7 = hex + null term.
+        while (fgets(line, sizeof(line), fp)) {
+            if (sscanf(line, "background: #%6[0-9a-fA-F]", hex) == 1 &&
+                strlen(hex) == 6) {
+                strcpy(bg, hex);
+                break;
+            }
+        }
+
+        // advance to header row, then skip separator line
+        while (fgets(line, sizeof(line), fp) && (line[0] != '|')) {}
+        fgets(line, sizeof(line), fp);
+
+        // read in table of params (.dmap, weight, c1, c2)
+        int n = 0;
+        while (n < MAX_LAYERS && fgets(line, sizeof(line), fp)) {
+            if (line[0] != '|') break;
+
+            char dmap_name[64], weight_str[8], c1_str[7], c2_str[7];
+            int matched = sscanf(line,
+                "| %63[^| \t\r\n] | %7[0-9.-] | #%6[0-9a-fA-F] | #%6[0-9a-fA-F]",
+                dmap_name, weight_str, c1_str, c2_str);
+            float weight = strtof(weight_str, NULL);
+
+            // skip over rows with blank or invalid cells, check that weight is [0,1)
+            if (matched != 4 || strlen(c1_str) != 6 || strlen(c2_str) != 6 ||
+                !(weight >= 0 && weight <= 1)) { continue; }
+
+            // fill layer struct with color params
+            strcpy(layers[n].c1, c1_str);
+            strcpy(layers[n].c2, c2_str);
+            strcpy(layers[n].weight, weight_str);
+            snprintf(layers[n].dmap, sizeof(layers[n].dmap), "%s", dmap_name);
+
+            n++;
+        }
+
+        // update number of layers
+        *n_layers = n;
+    }
+
+    // title is FRACTAL RENDER CONFIG so parse as render cfg
+    if (strncmp(line, "FRACTAL RENDER CONFIG", 21) == 0) {
+        tab = TAB_RENDER;
+        int n = 0;
+
+        while (fgets(line, sizeof(line), fp) != NULL) {
+            if (line[0] == '|') { break; }
+        }
+        fgets(line, sizeof(line), fp);
+
+        // read in table of params
+        while (fgets(line, sizeof(line), fp)) {
+            // tokenize row info
+            char *tok = strtok(line, "|");
+            if (line[0] != '|' || !tok) { break; }
+            if (n >= 5) {
+                fprintf(stderr, "too many transforms\n");
+                fclose(fp);
+                return -1;
+            }
+
+            for (int i = 0; i < 8; i++) {
+                tok = strtok(NULL, "|");
+                // read empty cells as 0
+                if (!tok || sscanf(tok, " %7s", rows[n].cells[i]) != 1) { 
+                    strcpy(rows[n].cells[i], "0");
+                }
+            }
+
+            strcpy(rows[n].variation, "linear");
+            n++;
+        }
+
+        // unused rows
+        for (int i = n; i < 5; i++) { strcpy(rows[i].cells[0], "0"); }
+
+        // update # of layers
+        *n_layers = 1;
+
+        // read in variation for each transform
+        int id;
+        char var[16];
+        while (fgets(line, sizeof(line), fp)) {
+            if ((sscanf(line, " T%d affine --> %15s", &id, var) == 2)
+                && id >= 1 && id <= n) { //check that we only have Ts with read params
+                    char* v = "linear";
+                    if (!strcmp(var, "linear")) { v = "linear"; }
+                    else if (!strcmp(var, "sinusoidal")) { v = "sinusoidal"; }
+                    else if (!strcmp(var, "spherical")) { v = "spherical"; }
+                    else if (!strcmp(var, "swirl")) { v = "swirl"; }
+
+                    strcpy(rows[id-1].variation, v);
+            }
+        }
+    }
+
+    fclose(fp);
+    if (tab < 0) {
+        fprintf(stderr, "%s isn't a color or render config.\n", path);
+        return -1;
+    }
+
+    strcpy(name, fname);
+    name[strlen(name) - 4] = '\0';
+    return tab;
+}
+
+// opens the config menu (fname = existing config to edit, or NULL for a new set)
 // adapted from https://github.com/sanko/termbox2.c/blob/master/demos/player.c (mit license)
-int setup_configs(void) {
+int setup_configs(char* fname) {
     struct tb_event event;
     int current_tab = TAB_GENERAL;
     char name[48] = "untitled";
@@ -233,6 +373,13 @@ int setup_configs(void) {
     // copy the default transforms to each layer
     for (int i = 1; i < 5; i++) {
         memcpy(rows[i], rows[0], sizeof(rows[0]));
+    }
+    // edit existing cfg
+    int mode = TAB_GENERAL;
+    if (fname != NULL) {
+        mode = open_config(fname, name, bg, layers, &n_layers, rows[0]);
+        if (mode < 0) { return 1; }
+        current_tab = mode;
     }
     tb_init();
     tb_set_output_mode(TB_OUTPUT_TRUECOLOR);
@@ -335,7 +482,12 @@ int setup_configs(void) {
     // make sure to shutdown
     tb_shutdown();
 
-    if (save) {
+    // editing one file: save just that file
+    if (save && mode == TAB_COLORS) save_color_config(name, bg, layers, n_layers);
+    if (save && mode == TAB_RENDER) save_render_config(name, rows[0], 5);
+    if (save && mode != TAB_GENERAL) printf("saved %s.txt\n", name);
+
+    if (save && mode == TAB_GENERAL) {
         save_color_config(name, bg, layers, n_layers);
         for (int i = 0; i < n_layers; i++) {
             char layer_name[64];

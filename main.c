@@ -71,7 +71,7 @@ int check_input(int argc, char** argv, args_t* out) {
 
     error:
         printf("\nUsage:\n"
-               "   ./fractal-stack config\n"
+               "   ./fractal-stack config [<config.txt>]\n"
                "   ./fractal-stack <out.png> <color-config.txt> -r <N>\n"
                "   ./fractal-stack <out.png> <color-config.txt> -w <dmap-stem> <N> <render-config-1.txt> ... <render-config-N.txt>\n\n"
                "   config  open the menu to make new color and render configs, then get the -w command to render them\n"
@@ -82,8 +82,9 @@ int check_input(int argc, char** argv, args_t* out) {
 }
 
 int main(int argc, char** argv) {
-    // run "./fractal-stack config" to open the config menu
-    if (argc == 2 && strcmp(argv[1], "config") == 0) { exit(setup_configs()); }
+    // run "./fractal-stack config" to open the config menu, or "./fractal-stack config <cfg.txt>" to edit one
+    if (argc == 2 && strcmp(argv[1], "config") == 0) { exit(setup_configs(NULL)); }
+    if (argc == 3 && strcmp(argv[1], "config") == 0) { exit(setup_configs(argv[2])); }
     args_t args = {0};
     int render_mode = check_input(argc, argv, &args);
     if (render_mode == INPUT_ERR) { exit(1); }
