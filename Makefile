@@ -1,5 +1,6 @@
 CC := nvcc
-CFLAGS := -g -G -lpng
+CFLAGS := -lpng
+# debug flags: -g -G
 
 TARGET := fractal-stack
 SOURCES := main.c compute.cu colorize.c util.c menu.c
