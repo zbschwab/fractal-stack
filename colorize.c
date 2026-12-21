@@ -193,17 +193,17 @@ int colorize_fractal(const char* color_cfg, const char* img_path, const int n_la
         return 1;
     }
 
-    // normalize weights over all layers so image uses full opacity range
-    float total_weight = 0;
+    // normalize layer weights by max weight so image uses full opacity range
+    float max_weight = 0;
     for (int i = 0; i < n_layers; i++) {
-        total_weight += palettes[i].weight;
+        if (palettes[i].weight > max_weight) { max_weight = palettes[i].weight; }
     }
-    if (total_weight <= 0) {
+    if (max_weight <= 0) {
         printf("layer weights in this color-config sum to 0.\n");
         return 1;
     }
     for (int i = 0; i < n_layers; i++) {
-        palettes[i].weight /= total_weight;
+        palettes[i].weight /= max_weight;
     }
 
     // we're just going to assume that all dmaps have the same dimensions. i mean, it's not like we gave you a way to change them
