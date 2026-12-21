@@ -105,6 +105,13 @@ __device__ point_t apply_transform(const transform_t* t, point_t p) {
     return q;
 }
 
+__device__ __forceinline__ uint32_t hash32(uint32_t x) {  // murmur3 finalizer
+    x ^= x >> 16; x *= 0x85ebca6b;
+    x ^= x >> 13; x *= 0xc2b2ae35;
+    x ^= x >> 16;
+    return x;
+}
+
 /**
  * test run to probe state space for attractors. 
  * find window for fractal render by rendering some points for 10% of full-run iters, then use point density to identify and center attractors
@@ -120,7 +127,8 @@ __global__ void render_probe(const transform_t *d_transforms, const int t_count,
     }
     
     // marsaglia's xorshift algorithm to randomly select a transformation
-    uint32_t xorshift_state = (seed + blockIdx.x) * (uint32_t)1024 + threadIdx.x;
+    // uint32_t xorshift_state = (seed + blockIdx.x) * (uint32_t)1024 + threadIdx.x;
+    uint32_t xorshift_state = hash32(seed ^ hash32(blockIdx.x * blockDim.x + threadIdx.x));
     if (xorshift_state == 0) xorshift_state = 1;
 
     // initialize point at center of grid
