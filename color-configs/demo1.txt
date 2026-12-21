@@ -1,0 +1,9 @@
+FRACTAL COLOR CONFIG
+
+background: #000000
+
+|     layers    | weight |    c1     |    c2     |
+|---------------|--------|-----------|-----------|
+|  demo1-1.dmap |   0.3  | #f0a202 | #d95d39 |
+|  demo1-2.dmap |   0.7  | #0e1428 | #455959 |
+|  demo1-3.dmap |   0.2  | #7b9e89 | #ffffff |

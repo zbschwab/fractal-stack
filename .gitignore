@@ -15,6 +15,7 @@ color-configs/*
 !color-configs/demo2.txt
 
 dmaps/*
+!dmaps/.gitkeep
 !dmaps/demo1-*.dmap
 !dmaps/demo2-*.dmap
 
