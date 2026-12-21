@@ -1,20 +1,49 @@
+#include <stdbool.h>
+
+#define TB_IMPL
+#define TB_OPT_ATTR_W 32  // enables truecolor
+
+#include "termbox2.h"
+#include "menu.h"
+#include "util.h"
+
 // credit: https://github.com/termbox/termbox2 (mit license)
 //         https://github.com/git-bruh/termbox-widgets/README.md (mit license)
 //         https://github.com/sanko/termbox2.c/blob/master/demos/player.c
 
-#define TB_IMPL
-#define TB_OPT_ATTR_W 32  // enables truecolor
-#include "termbox2.h"
-#include "menu.h"
-#include "util.h"
-#include <stdbool.h>
-
 #define TAB_WIDTH 12
 #define N_TABS 3
+
 // which characters each kind of field takes
 #define NAME_CHARS "abcdefghijklmnopqrstuvwxyz0123456789-_"
 #define NUMBER_CHARS "0123456789.-"
 #define HEX_CHARS "0123456789abcdefABCDEF"
+
+// layout
+#define CONTENT_START_Y     3                // row # page content starts on
+
+// general tab
+#define GEN_NAME_Y    CONTENT_START_Y
+#define GEN_LAYERS_Y  (CONTENT_START_Y + 1)
+#define GEN_PREVIEW_Y (CONTENT_START_Y + 3)  // command preview label row
+
+// colors tab
+#define COL_BG_Y      (CONTENT_START_Y + 1)  // bkgd color row
+#define COL_HEAD_Y    (CONTENT_START_Y + 3)  // table header row
+#define COL_WEIGHT_X  8                      // weight col #
+#define COL_C1_X      17                     // c1 col #
+#define COL_C2_X      32                     // c2 col #
+
+
+// render tab
+#define REN_LAYERS_Y  CONTENT_START_Y        // row of nested layer tabs
+#define REN_HEAD_Y    (CONTENT_START_Y + 1)  // table header row 
+#define REN_N_ROWS    5                      // # of transform rows in table
+#define REN_ROW0_Y    (REN_HEAD_Y + 1)       // first table row
+#define REN_HINT_Y    (REN_ROW0_Y + REN_N_ROWS)
+#define REN_COL_X0    5                      // first table col
+#define REN_COL_W     8                      // table col width
+#define LAYER_TAB_W   8                      // width (in cols) of each "layer N" nested label
 
 char* tab_labels[N_TABS] = { "general", "colors", "render" };
 
@@ -58,25 +87,30 @@ void draw_general(char* name, int n_layers, int current_field) {
     if (current_field == NAME) name_color = TB_REVERSE;
     if (current_field == LAYERS) layers_color = TB_REVERSE;
 
-    tb_printf(0, 3, name_color, TB_DEFAULT, "name:    %s", name);
-    tb_printf(0, 4, layers_color, TB_DEFAULT, "layers:  %d", n_layers);
-    tb_printf(0, 6, TB_DEFAULT, TB_DEFAULT, "preview (prints to terminal on save):\n");
-    tb_printf(0, 7, TB_DEFAULT, TB_DEFAULT, 
+    tb_printf(0, GEN_NAME_Y, name_color, TB_DEFAULT, "name:    %s", name);
+    tb_printf(0, GEN_LAYERS_Y, layers_color, TB_DEFAULT, "layers:  %d", n_layers);
+    tb_printf(0, GEN_PREVIEW_Y, TB_DEFAULT, TB_DEFAULT, "preview (prints to terminal on save):\n");
+    tb_printf(0, GEN_PREVIEW_Y+1, TB_DEFAULT, TB_DEFAULT, 
         "    ./fractal-stack %s.png %s.txt -w %s %d %s-1.txt ...", name, name, name, n_layers, name);
 }
 
 // colors tab view - background, weight, c1, c2
 void draw_colors(char* background, layer_t* layers, int n_layers, int current_row, int current_field) {
-    tb_print(0, 3, TB_DEFAULT, TB_DEFAULT, "background:");
-    draw_color_block(17, 3, highlight(current_field == BG), background);
+    tb_print(0, COL_BG_Y, TB_DEFAULT, TB_DEFAULT, "background:");
+    draw_color_block(COL_C1_X, COL_BG_Y, highlight(current_field == BG), background);
 
-    tb_print(0, 5, TB_BOLD, TB_DEFAULT, "layer   weight   c1             c2");
+    tb_print(0,            COL_HEAD_Y, TB_BOLD, TB_DEFAULT, "layer");
+    tb_print(COL_WEIGHT_X, COL_HEAD_Y, TB_BOLD, TB_DEFAULT, "weight");
+    tb_print(COL_C1_X,     COL_HEAD_Y, TB_BOLD, TB_DEFAULT, "c1");
+    tb_print(COL_C2_X,     COL_HEAD_Y, TB_BOLD, TB_DEFAULT, "c2");
+
     for (int i = 0; i < n_layers; i++) {
-        int y = 6 + i;
+        int y =  COL_HEAD_Y+1 + i;
         bool on_row = (i == current_row);
         tb_printf(0, y, TB_DEFAULT, TB_DEFAULT, "%d", i + 1);
-        tb_printf(8, y, highlight(on_row && current_field == C_WEIGHT), TB_DEFAULT, "%-5s", layers[i].weight);        draw_color_block(17, y, highlight(on_row && current_field == C1), layers[i].c1);
-        draw_color_block(32, y, highlight(on_row && current_field == C2), layers[i].c2);
+        tb_printf(COL_WEIGHT_X, y, highlight(on_row && current_field == C_WEIGHT), TB_DEFAULT, "%-5s", layers[i].weight);
+        draw_color_block(COL_C1_X, y, highlight(on_row && current_field == C1), layers[i].c1);
+        draw_color_block(COL_C2_X, y, highlight(on_row && current_field == C2), layers[i].c2);
     }
 }
 
@@ -84,21 +118,22 @@ void draw_colors(char* background, layer_t* layers, int n_layers, int current_ro
 void draw_render(transform_row_t* rows, int n_rows, int current_row, int current_field, int n_layers, int layer) {
     // adds one nested tab for each layer
     for (int i = 0; i < n_layers; i++) {
-        tb_printf(i * 8, 3, highlight(i == layer), TB_DEFAULT, "layer %d", i + 1);
+        tb_printf(i * LAYER_TAB_W, REN_LAYERS_Y, highlight(i == layer), TB_DEFAULT, "layer %d", i + 1);
     }
-    tb_print(0, 10, TB_DIM, TB_DEFAULT, "press space to change the variation");
+    tb_print(0, REN_HINT_Y, TB_DIM, TB_DEFAULT, "press space to change the variation");
     char* headers[9] = { "weight", "color", "x1", "x2", "x3", "y1", "y2", "y3", "variation" };
     for (int i = 0; i < 9; i++) {
-        tb_print(5 + i * 8, 4, TB_BOLD, TB_DEFAULT, headers[i]);
+        tb_print(REN_COL_X0 + i * REN_COL_W, REN_HEAD_Y, TB_BOLD, TB_DEFAULT, headers[i]);
     }
 
     for (int i = 0; i < n_rows; i++) {
-        int y = 5 + i;
+        int y = REN_ROW0_Y + i;
         bool on_row = (i == current_row);
         tb_printf(0, y, TB_DEFAULT, TB_DEFAULT, "T%d", i + 1);
-        for (int j = 0; j < 8; j++) {
-            tb_printf(5 + j * 8, y, highlight(on_row && current_field == j), TB_DEFAULT, "%-5s", rows[i].cells[j]);        }
-        tb_print(69, y, highlight(on_row && current_field == VARIATION), TB_DEFAULT, rows[i].variation);
+        for (int j = 0; j < VARIATION; j++) {
+            tb_printf(REN_COL_X0 + j * REN_COL_W, y, highlight(on_row && current_field == j), TB_DEFAULT, "%-5s", rows[i].cells[j]);
+        }
+        tb_print(REN_COL_X0 + VARIATION * REN_COL_W, y, highlight(on_row && current_field == VARIATION), TB_DEFAULT, rows[i].variation);
     }
 }
 
@@ -117,25 +152,23 @@ void handle_click(int x, int y, int n_layers, int* tab, int* row, int* field, in
         *tab = x / TAB_WIDTH;
         *row = 0;
         *field = 0;
-    } else if (*tab == TAB_GENERAL && (y == 3 || y == 4)) {
-        *field = y - 3;
-    } else if (*tab == TAB_COLORS && y == 3) {
+    } else if (*tab == TAB_GENERAL && (y == GEN_NAME_Y || y == GEN_LAYERS_Y)) {
+        *field = y - GEN_NAME_Y;
+    } else if (*tab == TAB_COLORS && y == COL_BG_Y) {
         *field = BG;
-    } else if (*tab == TAB_COLORS && y >= 6 && y < 6 + n_layers) {
-        *row = y - 6;
+    } else if (*tab == TAB_COLORS && y > COL_HEAD_Y && y <= COL_HEAD_Y + n_layers) {
+        *row = y - COL_HEAD_Y - 1;
         *field = C_WEIGHT;
-        if (x >= 17) *field = C1;
-        if (x >= 32) *field = C2;
-    } else if (*tab == TAB_RENDER && y == 3 && x / 8 < n_layers) {
-        *layer = x / 8;
-    } else if (*tab == TAB_RENDER && y >= 5 && y < 10) {
-        *row = y - 5;
-        *field = (x - 5) / 8;
+        if (x >= COL_C1_X) *field = C1;
+        if (x >= COL_C2_X) *field = C2;
+    } else if (*tab == TAB_RENDER && y == REN_LAYERS_Y && x / LAYER_TAB_W < n_layers) {
+        *layer = x / LAYER_TAB_W;
+    } else if (*tab == TAB_RENDER && y >= REN_ROW0_Y && y < REN_ROW0_Y + REN_N_ROWS) {
+        *row = y - REN_ROW0_Y;
+        *field = (x - REN_COL_X0) / REN_COL_W;
         if (*field > VARIATION) *field = VARIATION;
     }
 }
-
-
 
 // adds the typed character to the end of text, or removes the last one on backspace
 void edit_text(char* text, int size, char* allowed, struct tb_event* event) {
