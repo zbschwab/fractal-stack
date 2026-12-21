@@ -77,7 +77,8 @@ int check_input(int argc, char** argv, args_t* out) {
                "   config  open the menu to make new color and render configs, then get the -w command to render them\n"
                "   -r      load <N> previously rendered dmaps and colorize\n"
                "   -w      render <N> layers (1-%d) to <dmap-stem>-1.dmap..<dmap-stem>-<N>.dmap, then colorize\n"
-               "           (note: these dmap filenames should match those in <color-config.txt>)\n\n", MAX_LAYERS);
+               "           (note: these dmap filenames should match those in <color-config.txt>)\n\n"
+               "   ./fractal-stack equation-defs\n", MAX_LAYERS);
         return INPUT_ERR;
 }
 
@@ -85,6 +86,20 @@ int main(int argc, char** argv) {
     // run "./fractal-stack config" to open the config menu, or "./fractal-stack config <cfg.txt>" to edit one
     if (argc == 2 && strcmp(argv[1], "config") == 0) { exit(setup_configs(NULL)); }
     if (argc == 3 && strcmp(argv[1], "config") == 0) { exit(setup_configs(argv[2])); }
+    
+    if (argc == 2 && strcmp(argv[1], "equation-defs") == 0) {
+        printf("\nEquation Definitions:\n"
+               "affine:  x' = x1*x + x2*y + x3\n"
+               "         y' = y1*x + y2*y + y3\n"
+               "variations:\n"
+               "    linear      (x', y') = (x, y)\n"
+               "    sinusoidal  (x', y') = (sin x, sin y)\n"
+               "    spherical   (x', y') = (x, y) / r^2\n"
+               "    swirl       (x', y') = (x sin r^2 - y cos r^2, x cos r^2 + y sin r^2)\n"
+               " (note: r^2 = x^2 + y^2)\n");
+        exit(0);
+    }
+
     args_t args = {0};
     int render_mode = check_input(argc, argv, &args);
     if (render_mode == INPUT_ERR) { exit(1); }
