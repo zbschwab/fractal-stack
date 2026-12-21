@@ -72,13 +72,14 @@ int check_input(int argc, char** argv, args_t* out) {
     error:
         printf("\nUsage:\n"
                "   ./fractal-stack config [<config.txt>]\n"
+               "   ./fractal-stack eq-defs\n"
                "   ./fractal-stack <out.png> <color-config.txt> -r <N>\n"
                "   ./fractal-stack <out.png> <color-config.txt> -w <dmap-stem> <N> <render-config-1.txt> ... <render-config-N.txt>\n\n"
-               "   config  open the menu to make new color and render configs, then get the -w command to render them\n"
-               "   -r      load <N> previously rendered dmaps and colorize\n"
-               "   -w      render <N> layers (1-%d) to <dmap-stem>-1.dmap..<dmap-stem>-<N>.dmap, then colorize\n"
-               "           (note: these dmap filenames should match those in <color-config.txt>)\n\n"
-               "   ./fractal-stack equation-defs\n", MAX_LAYERS);
+               "   config   open the menu to make new color and render configs, then get the -w command to render them\n"
+               "   eq-defs  see equation definitions\n"
+               "   -r       load <N> previously rendered dmaps and colorize\n"
+               "   -w       render <N> layers (1-%d) to <dmap-stem>-1.dmap..<dmap-stem>-<N>.dmap, then colorize\n"
+               "            (note: these dmap filenames should match those in <color-config.txt>)\n\n", MAX_LAYERS);
         return INPUT_ERR;
 }
 
@@ -87,7 +88,7 @@ int main(int argc, char** argv) {
     if (argc == 2 && strcmp(argv[1], "config") == 0) { exit(setup_configs(NULL)); }
     if (argc == 3 && strcmp(argv[1], "config") == 0) { exit(setup_configs(argv[2])); }
     
-    if (argc == 2 && strcmp(argv[1], "equation-defs") == 0) {
+    if (argc == 2 && strcmp(argv[1], "eq-defs") == 0) {
         printf("\nEquation Definitions:\n"
                "affine:  x' = x1*x + x2*y + x3\n"
                "         y' = y1*x + y2*y + y3\n"
@@ -96,7 +97,7 @@ int main(int argc, char** argv) {
                "    sinusoidal  (x', y') = (sin x, sin y)\n"
                "    spherical   (x', y') = (x, y) / r^2\n"
                "    swirl       (x', y') = (x sin r^2 - y cos r^2, x cos r^2 + y sin r^2)\n"
-               " (note: r^2 = x^2 + y^2)\n");
+               " (note: r^2 = x^2 + y^2)\n\n");
         exit(0);
     }
 
